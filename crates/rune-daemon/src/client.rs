@@ -1,22 +1,25 @@
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
-use crate::ipc::{DEFAULT_DAEMON_ADDR, DaemonRequest, DaemonResponse};
+use crate::auth::AuthToken;
+use crate::ipc::{DaemonRequest, DaemonResponse, IpcRequest};
 
 #[derive(Clone, Debug)]
 pub struct DaemonClient {
     addr: String,
-}
-
-impl Default for DaemonClient {
-    fn default() -> Self {
-        Self::new(DEFAULT_DAEMON_ADDR)
-    }
+    auth_token: AuthToken,
 }
 
 impl DaemonClient {
-    pub fn new(addr: impl Into<String>) -> Self {
-        Self { addr: addr.into() }
+    pub fn new(addr: impl Into<String>, auth_token: AuthToken) -> Self {
+        Self {
+            addr: addr.into(),
+            auth_token,
+        }
+    }
+
+    pub fn auth_token(&self) -> &AuthToken {
+        &self.auth_token
     }
 
     pub async fn is_running(&self) -> bool {
@@ -31,8 +34,13 @@ impl DaemonClient {
         let (reader, mut writer) = stream.into_split();
         let mut reader = BufReader::new(reader);
 
+        let ipc_req = IpcRequest {
+            token: self.auth_token.as_str().to_string(),
+            request: request.clone(),
+        };
+
         let mut json =
-            serde_json::to_string(request).map_err(|e| format!("Serialization error: {}", e))?;
+            serde_json::to_string(&ipc_req).map_err(|e| format!("Serialization error: {}", e))?;
         json.push('\n');
 
         writer

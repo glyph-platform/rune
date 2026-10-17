@@ -4,6 +4,13 @@ use std::net::SocketAddr;
 pub const DEFAULT_DAEMON_PORT: u16 = 48123;
 pub const DEFAULT_DAEMON_ADDR: &str = "127.0.0.1:48123";
 
+/// Top-level IPC request envelope containing the auth token and command payload.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct IpcRequest {
+    pub token: String,
+    pub request: DaemonRequest,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload")]
 pub enum DaemonRequest {
@@ -48,6 +55,9 @@ pub enum DaemonResponse {
     },
     DownResult {
         success: bool,
+    },
+    Unauthorized {
+        message: String,
     },
     Error {
         message: String,

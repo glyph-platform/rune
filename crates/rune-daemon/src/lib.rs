@@ -1,11 +1,13 @@
+pub mod auth;
 pub mod client;
 pub mod ipc;
 pub mod server;
 pub mod state;
 
+pub use auth::AuthToken;
 pub use client::DaemonClient;
 pub use ipc::{
-    DEFAULT_DAEMON_ADDR, DEFAULT_DAEMON_PORT, DaemonRequest, DaemonResponse, PeerStatus,
+    DEFAULT_DAEMON_ADDR, DEFAULT_DAEMON_PORT, DaemonRequest, DaemonResponse, IpcRequest, PeerStatus,
 };
 pub use server::DaemonServer;
 pub use state::DaemonState;
@@ -21,8 +23,9 @@ mod tests {
         let test_addr = format!("127.0.0.1:{}", test_port);
 
         let id = Identity::generate();
+        let token = AuthToken::generate();
         let state = DaemonState::new(id);
-        let server = DaemonServer::new(state);
+        let server = DaemonServer::new(state, token.clone());
 
         tokio::spawn({
             let addr = test_addr.clone();
@@ -34,7 +37,7 @@ mod tests {
         // Give server a moment to bind
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
 
-        let client = DaemonClient::new(&test_addr);
+        let client = DaemonClient::new(&test_addr, token);
         assert!(client.is_running().await);
 
         // Check status (initially idle)
@@ -93,6 +96,39 @@ mod tests {
         match down_resp {
             DaemonResponse::DownResult { success } => assert!(success),
             other => panic!("expected DownResult, got {:?}", other),
+        }
+    }
+
+    #[tokio::test]
+    async fn test_daemon_ipc_unauthorized() {
+        let test_port = 48198;
+        let test_addr = format!("127.0.0.1:{}", test_port);
+
+        let id = Identity::generate();
+        let valid_token = AuthToken::generate();
+        let state = DaemonState::new(id);
+        let server = DaemonServer::new(state, valid_token);
+
+        tokio::spawn({
+            let addr = test_addr.clone();
+            async move {
+                let _ = server.run(Some(&addr)).await;
+            }
+        });
+
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        let wrong_client = DaemonClient::new(&test_addr, AuthToken::new("wrong-auth-token-12345"));
+        let resp = wrong_client
+            .send_request(&DaemonRequest::Status)
+            .await
+            .unwrap();
+
+        match resp {
+            DaemonResponse::Unauthorized { message } => {
+                assert!(message.contains("invalid or missing auth token"));
+            }
+            other => panic!("expected Unauthorized response, got {:?}", other),
         }
     }
 }

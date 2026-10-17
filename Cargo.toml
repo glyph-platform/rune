@@ -43,7 +43,7 @@ rand = "0.8"
 redb = "2.6"
 ipnet = "2.10"
 etherparse = "0.21"
-clap = { version = "4.5", features = ["derive"] }
+clap = { version = "4.5", features = ["derive", "env"] }
 tun-rs = { version = "2.8", features = ["async_tokio"] }
 
 [profile.dev]

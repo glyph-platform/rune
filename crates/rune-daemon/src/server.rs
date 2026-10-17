@@ -4,18 +4,21 @@ use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
-use crate::ipc::{DEFAULT_DAEMON_ADDR, DaemonRequest, DaemonResponse};
+use crate::auth::AuthToken;
+use crate::ipc::{DEFAULT_DAEMON_ADDR, DaemonRequest, DaemonResponse, IpcRequest};
 use crate::state::DaemonState;
 
 pub struct DaemonServer {
     state: Arc<Mutex<DaemonState>>,
+    auth_token: AuthToken,
     cancel_token: CancellationToken,
 }
 
 impl DaemonServer {
-    pub fn new(state: DaemonState) -> Self {
+    pub fn new(state: DaemonState, auth_token: AuthToken) -> Self {
         Self {
             state: Arc::new(Mutex::new(state)),
+            auth_token,
             cancel_token: CancellationToken::new(),
         }
     }
@@ -41,6 +44,7 @@ impl DaemonServer {
                     tracing::trace!(%peer_addr, "accepted IPC client connection");
 
                     let state = self.state.clone();
+                    let auth_token = self.auth_token.clone();
                     tokio::spawn(async move {
                         let (reader, mut writer) = stream.into_split();
                         let mut reader = BufReader::new(reader);
@@ -52,11 +56,23 @@ impl DaemonServer {
                             }
                             let trimmed = line.trim();
                             if !trimmed.is_empty() {
-                                let resp = match serde_json::from_str::<DaemonRequest>(trimmed) {
-                                    Ok(req) => handle_request(req, &state).await,
-                                    Err(e) => DaemonResponse::Error {
-                                        message: format!("Malformed IPC request: {e}"),
-                                    },
+                                let resp = match serde_json::from_str::<IpcRequest>(trimmed) {
+                                    Ok(ipc_req) => {
+                                        if !auth_token.verify(&ipc_req.token) {
+                                            tracing::warn!("Unauthorized IPC request: invalid auth token");
+                                            DaemonResponse::Unauthorized {
+                                                message: "Unauthorized: invalid or missing auth token".to_string(),
+                                            }
+                                        } else {
+                                            handle_request(ipc_req.request, &state).await
+                                        }
+                                    }
+                                    Err(e) => {
+                                        tracing::warn!(%e, "Malformed IPC request or missing token");
+                                        DaemonResponse::Unauthorized {
+                                            message: format!("Malformed IPC request: {e}"),
+                                        }
+                                    }
                                 };
 
                                 if let Ok(mut json) = serde_json::to_string(&resp) {

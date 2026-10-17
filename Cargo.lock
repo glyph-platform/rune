@@ -2821,6 +2821,7 @@ name = "rune-daemon"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "data-encoding",
  "iroh-p2p-core",
  "rand 0.8.8",
  "rune-core",

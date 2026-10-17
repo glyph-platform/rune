@@ -19,3 +19,4 @@ thiserror.workspace = true
 tracing.workspace = true
 anyhow.workspace = true
 rand.workspace = true
+data-encoding.workspace = true
