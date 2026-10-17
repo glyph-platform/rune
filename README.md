@@ -82,14 +82,22 @@ cargo run --bin rune -- down
 ```
 
 ### 5. Запуск системного демона и IPC-авторизация
-Для защиты демона от несанкционированного доступа локальных непривилегированных процессов используется механизм криптографических auth-токенов:
-- Токен генерируется автоматически (256-битный CSPRNG) и сохраняется в `~/.rune/auth.token` с ограниченными правами (`0600` на Unix).
-- Клиентские команды (`rune status`, `rune net init`, `rune peers`, `rune down`) автоматически читают токен из `~/.rune/auth.token`.
-- Также поддерживается явный флаг `--token <TOKEN>` / `--auth-file <PATH>` и переменная окружения `RUNE_AUTH_TOKEN`:
+Для связи CLI и фонового сервиса используется кроссплатформенный защищенный IPC:
+- **Транспорт по умолчанию**:
+  - **Windows**: Нативный `\\.\pipe\rune-ipc` (Windows Named Pipe) с защитой `reject_remote_clients(true)`. Не открывает сетевой порт и не вызывает алертов Windows Defender Firewall.
+  - **Linux / macOS**: Локальный TCP-сокет `127.0.0.1:48123`.
+- **Авторизация токеном**:
+  - Токен генерируется автоматически (256-битный CSPRNG) и сохраняется в `~/.rune/auth.token` с ограниченными правами (`0600` на Unix, защищенный NTFS DACL в профиле пользователя Windows).
+  - Клиентские команды (`rune status`, `rune net init`, `rune peers`, `rune down`) автоматически читают токен из `~/.rune/auth.token`.
+  - Также поддерживается флаг `--token <TOKEN>` / `--auth-file <PATH>` и переменная окружения `RUNE_AUTH_TOKEN`:
 
 ```bash
-# Стандартный запуск демона (токен будет загружен/создан в ~/.rune/auth.token)
+# Стандартный запуск демона (на Windows пайп \\.\pipe\rune-ipc, на Linux 127.0.0.1:48123)
+cargo run --bin rune -- daemon run
+
+# Явное указание TCP-адреса (на любой ОС):
 cargo run --bin rune -- daemon run --bind 127.0.0.1:48123
+cargo run --bin rune -- status --daemon 127.0.0.1:48123
 
 # С указанием своего токена:
 cargo run --bin rune -- daemon run --token "my-secret-token"

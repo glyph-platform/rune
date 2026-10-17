@@ -2,7 +2,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
 use crate::auth::AuthToken;
-use crate::ipc::{DaemonRequest, DaemonResponse, IpcRequest};
+use crate::ipc::{DaemonRequest, DaemonResponse, IpcRequest, is_named_pipe};
 
 #[derive(Clone, Debug)]
 pub struct DaemonClient {
@@ -23,15 +23,40 @@ impl DaemonClient {
     }
 
     pub async fn is_running(&self) -> bool {
+        #[cfg(windows)]
+        if is_named_pipe(&self.addr) {
+            return tokio::net::windows::named_pipe::ClientOptions::new()
+                .open(&self.addr)
+                .is_ok();
+        }
+
         TcpStream::connect(&self.addr).await.is_ok()
     }
 
     pub async fn send_request(&self, request: &DaemonRequest) -> Result<DaemonResponse, String> {
+        #[cfg(windows)]
+        if is_named_pipe(&self.addr) {
+            let client = connect_named_pipe(&self.addr)
+                .await
+                .map_err(|e| format!("Could not open named pipe at {}: {}", self.addr, e))?;
+            return self.send_request_on_stream(client, request).await;
+        }
+
         let stream = TcpStream::connect(&self.addr)
             .await
             .map_err(|e| format!("Could not connect to rune daemon at {}: {}", self.addr, e))?;
+        self.send_request_on_stream(stream, request).await
+    }
 
-        let (reader, mut writer) = stream.into_split();
+    async fn send_request_on_stream<S>(
+        &self,
+        stream: S,
+        request: &DaemonRequest,
+    ) -> Result<DaemonResponse, String>
+    where
+        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+    {
+        let (reader, mut writer) = tokio::io::split(stream);
         let mut reader = BufReader::new(reader);
 
         let ipc_req = IpcRequest {
@@ -67,4 +92,24 @@ impl DaemonClient {
 
         Ok(resp)
     }
+}
+
+#[cfg(windows)]
+async fn connect_named_pipe(
+    pipe_name: &str,
+) -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
+    use std::time::Duration;
+    use tokio::net::windows::named_pipe::ClientOptions;
+
+    for i in 0..5 {
+        match ClientOptions::new().open(pipe_name) {
+            Ok(client) => return Ok(client),
+            Err(e) if e.raw_os_error() == Some(231) => {
+                // ERROR_PIPE_BUSY: retry after backoff
+                tokio::time::sleep(Duration::from_millis(15 * (i + 1))).await;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    ClientOptions::new().open(pipe_name)
 }

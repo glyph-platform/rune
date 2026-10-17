@@ -4,7 +4,8 @@ use tracing_subscriber::EnvFilter;
 
 use iroh_p2p_core::Identity;
 use rune_daemon::{
-    AuthToken, DaemonClient, DaemonRequest, DaemonResponse, DaemonServer, DaemonState,
+    AuthToken, DEFAULT_IPC_TARGET, DaemonClient, DaemonRequest, DaemonResponse, DaemonServer,
+    DaemonState,
 };
 
 #[derive(Parser, Debug)]
@@ -15,7 +16,7 @@ use rune_daemon::{
     about = "Decentralized P2P Mesh VPN powered by iroh QUIC datagrams"
 )]
 struct Cli {
-    #[arg(short, long, default_value = "127.0.0.1:48123")]
+    #[arg(short, long, default_value = DEFAULT_IPC_TARGET)]
     daemon: String,
 
     /// Auth token for daemon IPC (defaults to ~/.rune/auth.token or RUNE_AUTH_TOKEN)
@@ -75,7 +76,7 @@ enum NetCommands {
 enum DaemonCommands {
     /// Run the daemon in foreground
     Run {
-        #[arg(short, long, default_value = "127.0.0.1:48123")]
+        #[arg(short, long, default_value = DEFAULT_IPC_TARGET)]
         bind: String,
 
         /// Custom auth token (if not provided, loaded from or generated at auth-file)

@@ -1,8 +1,28 @@
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 
+pub const DEFAULT_PIPE_NAME: &str = r"\\.\pipe\rune-ipc";
 pub const DEFAULT_DAEMON_PORT: u16 = 48123;
 pub const DEFAULT_DAEMON_ADDR: &str = "127.0.0.1:48123";
+
+#[cfg(windows)]
+pub const DEFAULT_IPC_TARGET: &str = DEFAULT_PIPE_NAME;
+
+#[cfg(not(windows))]
+pub const DEFAULT_IPC_TARGET: &str = DEFAULT_DAEMON_ADDR;
+
+/// Checks whether the target endpoint address specifies a Windows Named Pipe.
+pub fn is_named_pipe(target: &str) -> bool {
+    #[cfg(windows)]
+    {
+        target.starts_with(r"\\.\pipe\") || target.starts_with(r"\\?\pipe\")
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = target;
+        false
+    }
+}
 
 /// Top-level IPC request envelope containing the auth token and command payload.
 #[derive(Clone, Debug, Serialize, Deserialize)]

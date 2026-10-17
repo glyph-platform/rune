@@ -7,7 +7,8 @@ pub mod state;
 pub use auth::AuthToken;
 pub use client::DaemonClient;
 pub use ipc::{
-    DEFAULT_DAEMON_ADDR, DEFAULT_DAEMON_PORT, DaemonRequest, DaemonResponse, IpcRequest, PeerStatus,
+    DEFAULT_DAEMON_ADDR, DEFAULT_DAEMON_PORT, DEFAULT_IPC_TARGET, DEFAULT_PIPE_NAME, DaemonRequest,
+    DaemonResponse, IpcRequest, PeerStatus, is_named_pipe,
 };
 pub use server::DaemonServer;
 pub use state::DaemonState;
@@ -129,6 +130,38 @@ mod tests {
                 assert!(message.contains("invalid or missing auth token"));
             }
             other => panic!("expected Unauthorized response, got {:?}", other),
+        }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn test_daemon_windows_named_pipe_roundtrip() {
+        let pipe_name = format!(r"\\.\pipe\rune-test-{}", rand::random::<u64>());
+
+        let id = Identity::generate();
+        let token = AuthToken::generate();
+        let state = DaemonState::new(id);
+        let server = DaemonServer::new(state, token.clone());
+
+        tokio::spawn({
+            let pipe = pipe_name.clone();
+            async move {
+                let _ = server.run(Some(&pipe)).await;
+            }
+        });
+
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+
+        let client = DaemonClient::new(&pipe_name, token);
+        assert!(client.is_running().await);
+
+        let resp = client.send_request(&DaemonRequest::Status).await.unwrap();
+        match resp {
+            DaemonResponse::StatusResult { running, role, .. } => {
+                assert!(!running);
+                assert_eq!(role, "idle");
+            }
+            other => panic!("expected StatusResult, got {:?}", other),
         }
     }
 }
