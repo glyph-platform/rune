@@ -1,4 +1,5 @@
-use parking_lot::RwLock;
+use arc_swap::ArcSwap;
+use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::net::Ipv4Addr;
 use std::sync::Arc;
@@ -7,14 +8,15 @@ use iroh_p2p_core::EndpointId;
 
 /// WireGuard-style Cryptokey Routing table.
 /// Binds virtual IP addresses to Ed25519 cryptographic EndpointIds.
+/// Optimized with RCU (ArcSwap) for zero-lock, zero-atomic-contention packet routing.
 #[derive(Clone, Default, Debug)]
 pub struct CryptokeyRouter {
-    inner: Arc<RwLock<RouterInner>>,
+    routes: Arc<ArcSwap<HashMap<Ipv4Addr, EndpointId>>>,
+    inner: Arc<Mutex<RouterInner>>,
 }
 
 #[derive(Default, Debug)]
 struct RouterInner {
-    ip_to_peer: HashMap<Ipv4Addr, EndpointId>,
     peer_to_ips: HashMap<EndpointId, HashSet<Ipv4Addr>>,
 }
 
@@ -25,47 +27,55 @@ impl CryptokeyRouter {
 
     /// Add an allowed IP for a peer.
     pub fn add_route(&self, peer: EndpointId, ip: Ipv4Addr) {
-        let mut inner = self.inner.write();
+        let mut inner = self.inner.lock();
+        let mut new_routes = (**self.routes.load()).clone();
+
         // If IP was previously assigned to another peer, clean it up
-        if let Some(old_peer) = inner.ip_to_peer.insert(ip, peer)
+        if let Some(old_peer) = new_routes.insert(ip, peer)
             && old_peer != peer
             && let Some(ips) = inner.peer_to_ips.get_mut(&old_peer)
         {
             ips.remove(&ip);
         }
         inner.peer_to_ips.entry(peer).or_default().insert(ip);
+        self.routes.store(Arc::new(new_routes));
     }
 
     /// Remove all routes for a peer.
     pub fn remove_peer(&self, peer: EndpointId) {
-        let mut inner = self.inner.write();
+        let mut inner = self.inner.lock();
         if let Some(ips) = inner.peer_to_ips.remove(&peer) {
+            let mut new_routes = (**self.routes.load()).clone();
             for ip in ips {
-                inner.ip_to_peer.remove(&ip);
+                new_routes.remove(&ip);
             }
+            self.routes.store(Arc::new(new_routes));
         }
     }
 
     /// Remove a specific IP route.
     pub fn remove_route(&self, ip: Ipv4Addr) {
-        let mut inner = self.inner.write();
-        if let Some(peer) = inner.ip_to_peer.remove(&ip)
+        let mut inner = self.inner.lock();
+        let mut new_routes = (**self.routes.load()).clone();
+        if let Some(peer) = new_routes.remove(&ip)
             && let Some(ips) = inner.peer_to_ips.get_mut(&peer)
         {
             ips.remove(&ip);
         }
+        self.routes.store(Arc::new(new_routes));
     }
 
-    /// Lookup destination peer for an outgoing IP packet.
+    /// Lookup destination peer for an outgoing IP packet (lock-free O(1)).
+    #[inline]
     pub fn lookup(&self, dst_ip: Ipv4Addr) -> Option<EndpointId> {
-        self.inner.read().ip_to_peer.get(&dst_ip).copied()
+        self.routes.load().get(&dst_ip).copied()
     }
 
-    /// Ingress Filtering / Anti-Spoofing check.
+    /// Ingress Filtering / Anti-Spoofing check (lock-free O(1)).
     /// Returns true only if the sender EndpointId is cryptographically authorized to send from `src_ip`.
+    #[inline]
     pub fn verify_ingress(&self, sender: EndpointId, src_ip: Ipv4Addr) -> bool {
-        let inner = self.inner.read();
-        match inner.ip_to_peer.get(&src_ip) {
+        match self.routes.load().get(&src_ip) {
             Some(&authorized_peer) => authorized_peer == sender,
             None => false,
         }
@@ -73,9 +83,8 @@ impl CryptokeyRouter {
 
     /// Get all configured routes.
     pub fn list_routes(&self) -> Vec<(Ipv4Addr, EndpointId)> {
-        let inner = self.inner.read();
-        inner
-            .ip_to_peer
+        self.routes
+            .load()
             .iter()
             .map(|(&ip, &peer)| (ip, peer))
             .collect()

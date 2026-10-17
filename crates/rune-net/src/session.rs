@@ -119,11 +119,17 @@ impl ConnectionManager {
     /// If connection is not yet ready, the datagram is buffered (up to 64 packets)
     /// and a background connection attempt is initiated.
     pub fn send_fast_datagram(&self, peer: EndpointId, bytes: Bytes) {
-        if let Some(conn) = self.get_live_connection(&peer) {
-            if let Err(e) = conn.send_datagram(bytes) {
-                tracing::trace!(%peer, %e, "fast send datagram dropped by transport");
+        // Fast-path: dispatch directly while holding read lock to avoid conn.clone() Arc atomic refcounts
+        {
+            let guard = self.connections.read();
+            if let Some(conn) = guard.get(&peer) {
+                if conn.close_reason().is_none() {
+                    if let Err(e) = conn.send_datagram(bytes) {
+                        tracing::trace!(%peer, %e, "fast send datagram dropped by transport");
+                    }
+                    return;
+                }
             }
-            return;
         }
 
         // Buffer packet for delivery once connected

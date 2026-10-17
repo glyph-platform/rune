@@ -2,6 +2,9 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use tracing_subscriber::EnvFilter;
 
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use iroh_p2p_core::Identity;
 use rune_daemon::{
     AuthToken, DEFAULT_IPC_TARGET, DaemonClient, DaemonRequest, DaemonResponse, DaemonServer,
