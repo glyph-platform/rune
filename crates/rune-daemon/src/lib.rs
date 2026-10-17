@@ -1,0 +1,87 @@
+pub mod client;
+pub mod ipc;
+pub mod server;
+pub mod state;
+
+pub use client::DaemonClient;
+pub use ipc::{DaemonRequest, DaemonResponse, PeerStatus, DEFAULT_DAEMON_ADDR, DEFAULT_DAEMON_PORT};
+pub use server::DaemonServer;
+pub use state::DaemonState;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune_crypto::Identity;
+
+    #[tokio::test]
+    async fn test_daemon_ipc_roundtrip() {
+        let test_port = 48199;
+        let test_addr = format!("127.0.0.1:{}", test_port);
+
+        let id = Identity::generate();
+        let state = DaemonState::new(id);
+        let server = DaemonServer::new(state);
+
+        tokio::spawn({
+            let addr = test_addr.clone();
+            async move {
+                let _ = server.run(Some(&addr)).await;
+            }
+        });
+
+        // Give server a moment to bind
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        let client = DaemonClient::new(&test_addr);
+        assert!(client.is_running().await);
+
+        // Check status (initially idle)
+        let resp = client.send_request(&DaemonRequest::Status).await.unwrap();
+        match resp {
+            DaemonResponse::StatusResult { running, role, .. } => {
+                assert!(!running);
+                assert_eq!(role, "idle");
+            }
+            other => panic!("expected StatusResult, got {:?}", other),
+        }
+
+        // Init network (using mock TUN)
+        let init_resp = client
+            .send_request(&DaemonRequest::InitNetwork {
+                name: "Test-Mesh".into(),
+                cidr: "10.0.0.0/24".into(),
+                use_mock_tun: true,
+            })
+            .await
+            .unwrap();
+
+        let ticket_str = match init_resp {
+            DaemonResponse::InitResult { ticket, host_ip, cidr } => {
+                assert_eq!(host_ip, "10.0.0.1");
+                assert_eq!(cidr, "10.0.0.0/24");
+                ticket
+            }
+            other => panic!("expected InitResult, got {:?}", other),
+        };
+
+        assert!(ticket_str.starts_with("rune-net:v1:"));
+
+        // Status should now be running as host
+        let status_resp = client.send_request(&DaemonRequest::Status).await.unwrap();
+        match status_resp {
+            DaemonResponse::StatusResult { running, role, virtual_ip, .. } => {
+                assert!(running);
+                assert_eq!(role, "host");
+                assert_eq!(virtual_ip, Some("10.0.0.1".into()));
+            }
+            other => panic!("expected StatusResult, got {:?}", other),
+        }
+
+        // Teardown
+        let down_resp = client.send_request(&DaemonRequest::Down).await.unwrap();
+        match down_resp {
+            DaemonResponse::DownResult { success } => assert!(success),
+            other => panic!("expected DownResult, got {:?}", other),
+        }
+    }
+}

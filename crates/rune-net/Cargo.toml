@@ -1,0 +1,18 @@
+[package]
+name = "rune-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+rune-crypto.workspace = true
+rune-protocol.workspace = true
+iroh.workspace = true
+iroh-base.workspace = true
+tokio.workspace = true
+bytes.workspace = true
+parking_lot.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+async-channel.workspace = true

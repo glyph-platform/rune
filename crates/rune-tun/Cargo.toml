@@ -1,0 +1,17 @@
+[package]
+name = "rune-tun"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+tokio.workspace = true
+async-channel.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tun-rs = { workspace = true, optional = true }
+
+[features]
+default = ["os-tun"]
+os-tun = ["dep:tun-rs"]

@@ -1,0 +1,57 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rune-crypto",
+    "crates/rune-protocol",
+    "crates/rune-tun",
+    "crates/rune-net",
+    "crates/rune-core",
+    "crates/rune-daemon",
+    "crates/rune-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+authors = ["Rune Contributors"]
+
+[workspace.dependencies]
+rune-crypto = { path = "crates/rune-crypto" }
+rune-protocol = { path = "crates/rune-protocol" }
+rune-tun = { path = "crates/rune-tun" }
+rune-net = { path = "crates/rune-net" }
+rune-core = { path = "crates/rune-core" }
+rune-daemon = { path = "crates/rune-daemon" }
+
+iroh = "1.2"
+iroh-base = { version = "1.2", features = ["key"] }
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+bytes = "1"
+futures = "0.3"
+async-channel = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+bincode = "1.3"
+data-encoding = "2"
+parking_lot = "0.12"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rand = "0.8"
+redb = "2.6"
+ipnet = "2.10"
+etherparse = "0.21"
+clap = { version = "4.5", features = ["derive"] }
+tun-rs = { version = "2.8", features = ["async_tokio"] }
+
+[profile.dev]
+debug = 1
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
