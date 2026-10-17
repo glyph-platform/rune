@@ -3,9 +3,9 @@ pub mod error;
 pub mod mock;
 pub mod os_device;
 
-pub use device::{TunConfig, TunDevice};
-pub use error::{TunError, Result};
-pub use mock::{create_mock_tun, MockTunDevice, MockTunPeer};
+pub use device::{TunConfig, TunDevice, TunDeviceExt};
+pub use error::{Result, TunError};
+pub use mock::{MockTunDevice, MockTunPeer, create_mock_tun};
 
 #[cfg(feature = "os-tun")]
 pub use os_device::OsTunDevice;

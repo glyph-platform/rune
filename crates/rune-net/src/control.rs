@@ -2,7 +2,7 @@ use iroh::endpoint::Connection;
 use iroh::protocol::{AcceptError, ProtocolHandler};
 use rune_protocol::{ControlMessage, RUN_CTRL_ALPN, read_control_msg, write_control_msg};
 
-use crate::addr::{from_iroh_pubkey, PeerBook};
+use crate::addr::{PeerBook, from_iroh_pubkey};
 use crate::error::{NetError, Result};
 use crate::events::InboundControl;
 
@@ -14,14 +14,17 @@ pub struct ControlProtocol {
 
 impl ControlProtocol {
     pub fn new(inbound_tx: async_channel::Sender<InboundControl>, peer_book: PeerBook) -> Self {
-        Self { inbound_tx, peer_book }
+        Self {
+            inbound_tx,
+            peer_book,
+        }
     }
 
     /// Dial peer and exchange a single request/response ControlMessage.
     pub async fn send_request(
         &self,
         endpoint: &iroh::Endpoint,
-        peer: rune_crypto::EndpointId,
+        peer: iroh_p2p_core::EndpointId,
         request: &ControlMessage,
     ) -> Result<ControlMessage> {
         let addr = self.peer_book.get_or_create(peer)?;
@@ -59,7 +62,9 @@ impl ProtocolHandler for ControlProtocol {
         for path in connection.paths().iter() {
             match path.remote_addr() {
                 iroh::TransportAddr::Ip(ip) => self.peer_book.add_ip(remote, *ip),
-                iroh::TransportAddr::Relay(relay) => self.peer_book.add_relay(remote, relay.clone()),
+                iroh::TransportAddr::Relay(relay) => {
+                    self.peer_book.add_relay(remote, relay.clone())
+                }
                 _ => {}
             }
         }
@@ -78,10 +83,10 @@ impl ProtocolHandler for ControlProtocol {
                                 message: msg,
                                 respond_tx,
                             };
-                            if inbound_tx.send(ctrl).await.is_ok() {
-                                if let Ok(response) = respond_rx.await {
-                                    let _ = write_control_msg(&mut send, &response).await;
-                                }
+                            if inbound_tx.send(ctrl).await.is_ok()
+                                && let Ok(response) = respond_rx.await
+                            {
+                                let _ = write_control_msg(&mut send, &response).await;
                             }
                         }
                         Err(e) => {

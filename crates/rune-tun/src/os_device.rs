@@ -1,9 +1,6 @@
-use std::future::Future;
-use std::net::Ipv4Addr;
-use std::pin::Pin;
-
 use crate::device::{TunConfig, TunDevice};
-use crate::error::{TunError, Result};
+use crate::error::{Result, TunError};
+use std::net::Ipv4Addr;
 
 #[cfg(feature = "os-tun")]
 pub struct OsTunDevice {
@@ -46,21 +43,30 @@ impl TunDevice for OsTunDevice {
         self.config.mtu
     }
 
-    fn recv<'a>(
-        &'a self,
-        buf: &'a mut [u8],
-    ) -> Pin<Box<dyn Future<Output = std::io::Result<usize>> + Send + 'a>> {
-        Box::pin(async move {
-            self.device.recv(buf).await
-        })
+    fn poll_recv(
+        &self,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut [u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        self.device.poll_recv(cx, buf)
     }
 
-    fn send<'a>(
-        &'a self,
-        buf: &'a [u8],
-    ) -> Pin<Box<dyn Future<Output = std::io::Result<usize>> + Send + 'a>> {
-        Box::pin(async move {
-            self.device.send(buf).await
-        })
+    fn poll_send(
+        &self,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        self.device.poll_send(cx, buf)
+    }
+}
+
+#[cfg(feature = "os-tun")]
+impl OsTunDevice {
+    pub async fn recv(&self, buf: &mut [u8]) -> std::io::Result<usize> {
+        std::future::poll_fn(|cx| self.poll_recv(cx, buf)).await
+    }
+
+    pub async fn send(&self, buf: &[u8]) -> std::io::Result<usize> {
+        std::future::poll_fn(|cx| self.poll_send(cx, buf)).await
     }
 }

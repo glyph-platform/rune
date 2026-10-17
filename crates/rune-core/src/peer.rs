@@ -1,8 +1,8 @@
+use rand::RngCore;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
-use rand::RngCore;
 
-use rune_crypto::Identity;
+use iroh_p2p_core::Identity;
 use rune_net::RuneNet;
 use rune_protocol::{ControlMessage, JoinRequest, NetworkTicket};
 use tokio_util::sync::CancellationToken;
@@ -45,14 +45,7 @@ impl PeerNode {
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
 
-        let mut req = JoinRequest::new_unsigned(
-            my_id,
-            direct_addrs,
-            None,
-            hostname,
-            now,
-            nonce,
-        );
+        let mut req = JoinRequest::new_unsigned(my_id, direct_addrs, None, hostname, now, nonce);
         req.sign(identity);
 
         // 4. Send JoinRequest to Host

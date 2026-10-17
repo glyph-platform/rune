@@ -6,7 +6,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
-rune-crypto.workspace = true
+iroh-p2p-core.workspace = true
 rune-protocol.workspace = true
 iroh.workspace = true
 iroh-base.workspace = true

@@ -139,10 +139,9 @@ sequenceDiagram
 ```
 rune/
 ├── crates/
-│   ├── rune-crypto/       # Идентичность Ed25519, подписи, ReplayFilter
 │   ├── rune-protocol/     # Тикеты (Base32), кодеки control-сообщений, wire-типы
 │   ├── rune-tun/          # Драйвер TUN (wintun на Windows, tun на Linux/macOS)
-│   ├── rune-net/          # iroh Endpoint, PeerBook, сессии, datagram worker
+│   ├── rune-net/          # iroh Endpoint, сессии, datagram worker
 │   ├── rune-core/         # Маршрутизатор пакетов, контроллер сети, DHCP-пул (redb)
 │   ├── rune-daemon/       # Фоновый сервис ОС (управляет TUN и маршрутами ОС)
 │   └── rune-cli/          # Пользовательская консольная утилита
@@ -152,13 +151,13 @@ rune/
 
 ### Задачи крейтов:
 
-| Крейт | Обязанности | Заимствовано из Glyph |
+| Крейт / Модуль | Обязанности | Источник |
 |---|---|---|
-| `rune-crypto` | Управление приватным ключом узла, `Identity` (Ed25519), верификация тикетов, `ReplayFilter`. | 90% из `glyph-crypto` (без OpenMLS). |
-| `rune-protocol` | Кодирование `NetworkTicket` в Base32, структуры Handshake, Lease, RouteUpdate. | Паттерн `ticket.rs` и `ids.rs` из `glyph-protocol`. |
-| `rune-tun` | Абстракция над TUN-интерфейсом: `create_tun()`, `poll_read_packet()`, `poll_write_packet()`. | Новая разработка (Wintun / OS tun). |
-| `rune-net` | Запуск `iroh::Endpoint`, поддержание `PeerBook`, прием/отправка QUIC Datagrams. | Основано на `glyph-net` (`node.rs`, `addr.rs`). |
-| `rune-core` | Cryptokey Routing (L3 таблица `IP <-> EndpointId`), Ingress Anti-spoofing, база данных `redb`. | Паттерны хранилища `glyph-store`. |
+| `iroh-p2p-core` | `Identity` (Ed25519), `EndpointId`, `WireSignature`, `ReplayFilter`, `PeerBook`, `SignedTicket`, потоковый фрейминг. | Общая библиотека `glyph-messenger/iroh-p2p-core`. |
+| `rune-protocol` | Структуры Handshake, Lease, RouteUpdate, сериализация пакетов Data Plane. | Разработка на базе `iroh-p2p-core`. |
+| `rune-tun` | Абстракция над TUN-интерфейсом: `create_tun()`, `poll_recv()`, `poll_send()`, MockTun. | Новая разработка (Wintun / OS tun). |
+| `rune-net` | Запуск `iroh::Endpoint`, неблокирующий `ConnectionManager`, прием/отправка QUIC Datagrams. | Основано на `iroh` и `iroh-p2p-core::PeerBook`. |
+| `rune-core` | Cryptokey Routing (L3 таблица `IP <-> EndpointId`), Ingress Anti-spoofing, база данных `redb`. | VPN ядро и хранилище пула IP. |
 | `rune-daemon` | Сервис ОС (Windows Service / systemd), настройка маршрутов, локальный IPC сокет. | Новая разработка. |
 | `rune-cli` | Команды `rune net init`, `rune net join`, `rune status`, `rune peers`. | Новая разработка. |
 

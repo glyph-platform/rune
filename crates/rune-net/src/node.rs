@@ -1,11 +1,11 @@
-use std::sync::Arc;
 use iroh::Endpoint;
-use iroh::endpoint::{presets, QuicTransportConfig};
+use iroh::endpoint::{QuicTransportConfig, presets};
 use iroh::protocol::Router;
-use rune_crypto::{EndpointId, Identity};
+use iroh_p2p_core::{EndpointId, Identity};
 use rune_protocol::{ControlMessage, DatagramPacket, NetworkTicket, RUN_CTRL_ALPN, RUN_VPN_ALPN};
+use std::sync::Arc;
 
-use crate::addr::{endpoint_addr_to_ticket, PeerBook};
+use crate::addr::{PeerBook, endpoint_addr_to_ticket};
 use crate::control::ControlProtocol;
 use crate::error::Result;
 use crate::events::{InboundControl, InboundDatagram};
@@ -25,13 +25,13 @@ pub struct RuneNet {
 
 impl RuneNet {
     pub async fn start(identity: Identity) -> Result<Self> {
-        let (datagram_tx, datagram_rx) = async_channel::bounded(1024);
+        let (datagram_tx, datagram_rx) = async_channel::bounded(16384);
         let (control_tx, control_rx) = async_channel::bounded(256);
 
-        // Configure QUIC transport with datagram support (1 MB buffers)
+        // Configure QUIC transport with datagram support (4 MB buffers)
         let transport_config = QuicTransportConfig::builder()
-            .datagram_receive_buffer_size(Some(1024 * 1024))
-            .datagram_send_buffer_size(1024 * 1024)
+            .datagram_receive_buffer_size(Some(4 * 1024 * 1024))
+            .datagram_send_buffer_size(4 * 1024 * 1024)
             .build();
 
         let endpoint = Endpoint::builder(presets::N0)
@@ -88,6 +88,11 @@ impl RuneNet {
 
     pub async fn send_datagram(&self, peer: EndpointId, packet: DatagramPacket) -> Result<()> {
         self.conn_mgr.send_datagram(peer, packet).await
+    }
+
+    /// Fast non-blocking wire datagram dispatch.
+    pub fn send_fast_datagram(&self, peer: EndpointId, bytes: bytes::Bytes) {
+        self.conn_mgr.send_fast_datagram(peer, bytes);
     }
 
     pub async fn send_control_request(

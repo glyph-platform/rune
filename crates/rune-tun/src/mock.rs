@@ -1,21 +1,21 @@
-use std::future::Future;
+use parking_lot::Mutex;
 use std::net::Ipv4Addr;
-use std::pin::Pin;
-use async_channel::{Receiver, Sender};
+use std::task::{Context, Poll};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::device::{TunConfig, TunDevice};
 
 /// An in-memory TUN device for testing without kernel drivers or admin privileges.
 pub struct MockTunDevice {
     config: TunConfig,
-    rx_from_peer: Receiver<Vec<u8>>,
-    tx_to_peer: Sender<Vec<u8>>,
+    rx_from_peer: Mutex<UnboundedReceiver<Vec<u8>>>,
+    tx_to_peer: UnboundedSender<Vec<u8>>,
 }
 
 /// The counterpart peer representing simulated OS applications communicating through the Mock TUN.
 pub struct MockTunPeer {
-    tx_to_tun: Sender<Vec<u8>>,
-    rx_from_tun: Receiver<Vec<u8>>,
+    tx_to_tun: UnboundedSender<Vec<u8>>,
+    rx_from_tun: tokio::sync::Mutex<UnboundedReceiver<Vec<u8>>>,
 }
 
 impl MockTunPeer {
@@ -23,31 +23,30 @@ impl MockTunPeer {
     pub async fn inject_packet(&self, packet: Vec<u8>) -> std::io::Result<()> {
         self.tx_to_tun
             .send(packet)
-            .await
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::BrokenPipe, e.to_string()))
     }
 
     /// Read an IP packet that was delivered to the virtual interface.
     pub async fn read_packet(&self) -> std::io::Result<Vec<u8>> {
-        self.rx_from_tun
-            .recv()
+        let mut rx = self.rx_from_tun.lock().await;
+        rx.recv()
             .await
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::BrokenPipe, e.to_string()))
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "mock tun closed"))
     }
 }
 
 pub fn create_mock_tun(config: TunConfig) -> (MockTunDevice, MockTunPeer) {
-    let (tx_to_peer, rx_from_tun) = async_channel::bounded(256);
-    let (tx_to_tun, rx_from_peer) = async_channel::bounded(256);
+    let (tx_to_peer, rx_from_tun) = unbounded_channel();
+    let (tx_to_tun, rx_from_peer) = unbounded_channel();
 
     let dev = MockTunDevice {
         config,
-        rx_from_peer,
+        rx_from_peer: Mutex::new(rx_from_peer),
         tx_to_peer,
     };
     let peer = MockTunPeer {
         tx_to_tun,
-        rx_from_tun,
+        rx_from_tun: tokio::sync::Mutex::new(rx_from_tun),
     };
     (dev, peer)
 }
@@ -69,38 +68,40 @@ impl TunDevice for MockTunDevice {
         self.config.mtu
     }
 
-    fn recv<'a>(
-        &'a self,
-        buf: &'a mut [u8],
-    ) -> Pin<Box<dyn Future<Output = std::io::Result<usize>> + Send + 'a>> {
-        Box::pin(async move {
-            match self.rx_from_peer.recv().await {
-                Ok(packet) => {
-                    let len = packet.len().min(buf.len());
-                    buf[..len].copy_from_slice(&packet[..len]);
-                    Ok(len)
-                }
-                Err(e) => Err(std::io::Error::new(
-                    std::io::ErrorKind::BrokenPipe,
-                    e.to_string(),
-                )),
+    fn poll_recv(&self, cx: &mut Context<'_>, buf: &mut [u8]) -> Poll<std::io::Result<usize>> {
+        let mut rx = self.rx_from_peer.lock();
+        match rx.poll_recv(cx) {
+            Poll::Ready(Some(packet)) => {
+                let len = packet.len().min(buf.len());
+                buf[..len].copy_from_slice(&packet[..len]);
+                Poll::Ready(Ok(len))
             }
-        })
+            Poll::Ready(None) => Poll::Ready(Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "mock tun receiver closed",
+            ))),
+            Poll::Pending => Poll::Pending,
+        }
     }
 
-    fn send<'a>(
-        &'a self,
-        buf: &'a [u8],
-    ) -> Pin<Box<dyn Future<Output = std::io::Result<usize>> + Send + 'a>> {
-        Box::pin(async move {
-            self.tx_to_peer
-                .send(buf.to_vec())
-                .await
-                .map(|_| buf.len())
-                .map_err(|e| {
-                    std::io::Error::new(std::io::ErrorKind::BrokenPipe, e.to_string())
-                })
-        })
+    fn poll_send(&self, _cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+        match self.tx_to_peer.send(buf.to_vec()) {
+            Ok(()) => Poll::Ready(Ok(buf.len())),
+            Err(_) => Poll::Ready(Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "mock tun peer closed",
+            ))),
+        }
+    }
+}
+
+impl MockTunDevice {
+    pub async fn recv(&self, buf: &mut [u8]) -> std::io::Result<usize> {
+        std::future::poll_fn(|cx| self.poll_recv(cx, buf)).await
+    }
+
+    pub async fn send(&self, buf: &[u8]) -> std::io::Result<usize> {
+        std::future::poll_fn(|cx| self.poll_send(cx, buf)).await
     }
 }
 

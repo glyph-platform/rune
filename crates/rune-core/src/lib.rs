@@ -17,11 +17,11 @@ pub use router::CryptokeyRouter;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iroh_p2p_core::Identity;
+    use rune_net::RuneNet;
+    use rune_tun::{TunConfig, create_mock_tun};
     use std::net::Ipv4Addr;
     use std::sync::Arc;
-    use rune_crypto::Identity;
-    use rune_net::RuneNet;
-    use rune_tun::{create_mock_tun, TunConfig};
 
     #[tokio::test]
     async fn test_end_to_end_mesh_vpn() {
@@ -42,18 +42,12 @@ mod tests {
         let (alice_tun, alice_os) = create_mock_tun(alice_tun_cfg);
         let alice_tun_arc: Arc<dyn rune_tun::TunDevice> = Arc::new(alice_tun);
 
-        let alice_coord = HostCoordinator::new(
-            alice_net.clone(),
-            alice_router.clone(),
-            alice_ip_pool,
-        );
+        let alice_coord =
+            HostCoordinator::new(alice_net.clone(), alice_router.clone(), alice_ip_pool);
         alice_coord.start();
 
-        let _alice_forwarder = PacketForwarder::spawn(
-            alice_tun_arc,
-            alice_net.clone(),
-            alice_router.clone(),
-        );
+        let _alice_forwarder =
+            PacketForwarder::spawn(alice_tun_arc, alice_net.clone(), alice_router.clone());
 
         // Alice creates network ticket
         let ticket = alice_net.ticket("Rune-Test-Mesh", "10.0.0.0/24", [42u8; 16]);
@@ -85,24 +79,19 @@ mod tests {
         let (bob_tun, bob_os) = create_mock_tun(bob_tun_cfg);
         let bob_tun_arc: Arc<dyn rune_tun::TunDevice> = Arc::new(bob_tun);
 
-        let _bob_forwarder = PacketForwarder::spawn(
-            bob_tun_arc,
-            bob_net.clone(),
-            bob_router.clone(),
-        );
+        let _bob_forwarder =
+            PacketForwarder::spawn(bob_tun_arc, bob_net.clone(), bob_router.clone());
 
         // --- 3. Alice sends IP packet (Ping) to Bob (10.0.0.2) ---
         let ping_packet = create_test_ipv4_icmp_packet(alice_host_ip, bob_peer.assigned_ip(), 1);
         alice_os.inject_packet(ping_packet.clone()).await.unwrap();
 
         // Bob's OS should receive packet from virtual TUN!
-        let bob_received = tokio::time::timeout(
-            std::time::Duration::from_secs(5),
-            bob_os.read_packet(),
-        )
-        .await
-        .expect("timed out waiting for Bob to receive packet")
-        .expect("Bob TUN channel closed");
+        let bob_received =
+            tokio::time::timeout(std::time::Duration::from_secs(5), bob_os.read_packet())
+                .await
+                .expect("timed out waiting for Bob to receive packet")
+                .expect("Bob TUN channel closed");
 
         assert_eq!(bob_received, ping_packet);
 
@@ -111,13 +100,11 @@ mod tests {
         bob_os.inject_packet(pong_packet.clone()).await.unwrap();
 
         // Alice's OS should receive packet from virtual TUN!
-        let alice_received = tokio::time::timeout(
-            std::time::Duration::from_secs(5),
-            alice_os.read_packet(),
-        )
-        .await
-        .expect("timed out waiting for Alice to receive packet")
-        .expect("Alice TUN channel closed");
+        let alice_received =
+            tokio::time::timeout(std::time::Duration::from_secs(5), alice_os.read_packet())
+                .await
+                .expect("timed out waiting for Alice to receive packet")
+                .expect("Alice TUN channel closed");
 
         assert_eq!(alice_received, pong_packet);
 

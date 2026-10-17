@@ -1,7 +1,7 @@
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
-use crate::ipc::{DaemonRequest, DaemonResponse, DEFAULT_DAEMON_ADDR};
+use crate::ipc::{DEFAULT_DAEMON_ADDR, DaemonRequest, DaemonResponse};
 
 #[derive(Clone, Debug)]
 pub struct DaemonClient {
@@ -31,8 +31,8 @@ impl DaemonClient {
         let (reader, mut writer) = stream.into_split();
         let mut reader = BufReader::new(reader);
 
-        let mut json = serde_json::to_string(request)
-            .map_err(|e| format!("Serialization error: {}", e))?;
+        let mut json =
+            serde_json::to_string(request).map_err(|e| format!("Serialization error: {}", e))?;
         json.push('\n');
 
         writer

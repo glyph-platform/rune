@@ -6,7 +6,9 @@ pub mod node;
 pub mod session;
 pub mod vpn;
 
-pub use addr::{from_iroh_pubkey, to_iroh_pubkey, ticket_to_endpoint_addr, endpoint_addr_to_ticket, PeerBook};
+pub use addr::{
+    PeerBook, endpoint_addr_to_ticket, from_iroh_pubkey, ticket_to_endpoint_addr, to_iroh_pubkey,
+};
 pub use control::ControlProtocol;
 pub use error::{NetError, Result};
 pub use events::{InboundControl, InboundDatagram, NetEvent};
@@ -18,7 +20,7 @@ pub use vpn::VpnProtocol;
 mod tests {
     use super::*;
     use bytes::Bytes;
-    use rune_crypto::Identity;
+    use iroh_p2p_core::Identity;
     use rune_protocol::{ControlMessage, DatagramPacket};
 
     #[tokio::test]
@@ -37,21 +39,32 @@ mod tests {
         tokio::spawn({
             let bob_ctrl = net_bob.inbound_control().clone();
             async move {
-                if let Ok(req) = bob_ctrl.recv().await {
-                    if let ControlMessage::Ping { seq, timestamp_ms } = req.message {
-                        let _ = req.respond_tx.send(ControlMessage::Pong { seq, timestamp_ms });
-                    }
+                if let Ok(req) = bob_ctrl.recv().await
+                    && let ControlMessage::Ping { seq, timestamp_ms } = req.message
+                {
+                    let _ = req
+                        .respond_tx
+                        .send(ControlMessage::Pong { seq, timestamp_ms });
                 }
             }
         });
 
-        let ping = ControlMessage::Ping { seq: 42, timestamp_ms: 1000 };
+        let ping = ControlMessage::Ping {
+            seq: 42,
+            timestamp_ms: 1000,
+        };
         let reply = net_alice
             .send_control_request(net_bob.endpoint_id(), &ping)
             .await
             .unwrap();
 
-        assert_eq!(reply, ControlMessage::Pong { seq: 42, timestamp_ms: 1000 });
+        assert_eq!(
+            reply,
+            ControlMessage::Pong {
+                seq: 42,
+                timestamp_ms: 1000
+            }
+        );
 
         // Test 2: Send unreliable datagram (IP packet)
         let sample_ip_payload = vec![0x45, 0x00, 0x00, 0x14, 0x0a, 0x00, 0x00, 0x01];

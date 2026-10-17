@@ -1,6 +1,6 @@
-use std::net::SocketAddr;
-use rune_crypto::EndpointId;
+use iroh_p2p_core::EndpointId;
 use rune_protocol::{ControlMessage, DatagramPacket, NetworkTicket};
+use std::net::SocketAddr;
 use tokio::sync::oneshot;
 
 #[derive(Clone, Debug)]

@@ -4,14 +4,16 @@ pub mod server;
 pub mod state;
 
 pub use client::DaemonClient;
-pub use ipc::{DaemonRequest, DaemonResponse, PeerStatus, DEFAULT_DAEMON_ADDR, DEFAULT_DAEMON_PORT};
+pub use ipc::{
+    DEFAULT_DAEMON_ADDR, DEFAULT_DAEMON_PORT, DaemonRequest, DaemonResponse, PeerStatus,
+};
 pub use server::DaemonServer;
 pub use state::DaemonState;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rune_crypto::Identity;
+    use iroh_p2p_core::Identity;
 
     #[tokio::test]
     async fn test_daemon_ipc_roundtrip() {
@@ -56,7 +58,11 @@ mod tests {
             .unwrap();
 
         let ticket_str = match init_resp {
-            DaemonResponse::InitResult { ticket, host_ip, cidr } => {
+            DaemonResponse::InitResult {
+                ticket,
+                host_ip,
+                cidr,
+            } => {
                 assert_eq!(host_ip, "10.0.0.1");
                 assert_eq!(cidr, "10.0.0.0/24");
                 ticket
@@ -69,7 +75,12 @@ mod tests {
         // Status should now be running as host
         let status_resp = client.send_request(&DaemonRequest::Status).await.unwrap();
         match status_resp {
-            DaemonResponse::StatusResult { running, role, virtual_ip, .. } => {
+            DaemonResponse::StatusResult {
+                running,
+                role,
+                virtual_ip,
+                ..
+            } => {
                 assert!(running);
                 assert_eq!(role, "host");
                 assert_eq!(virtual_ip, Some("10.0.0.1".into()));

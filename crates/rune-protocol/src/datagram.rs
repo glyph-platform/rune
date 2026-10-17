@@ -1,6 +1,6 @@
-use bytes::{Bytes, BytesMut};
 use crate::constants::datagram_flags;
 use crate::error::{ProtocolError, Result};
+use bytes::{Bytes, BytesMut};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum DatagramPacket {
@@ -43,14 +43,23 @@ impl DatagramPacket {
         }
     }
 
+    /// Create framed datagram bytes directly from an IPv4 payload slice.
+    #[inline]
+    pub fn encode_ipv4_slice(payload: &[u8]) -> Bytes {
+        let mut buf = BytesMut::with_capacity(1 + payload.len());
+        buf.extend_from_slice(&[datagram_flags::IPV4]);
+        buf.extend_from_slice(payload);
+        buf.freeze()
+    }
+
     /// Decode datagram packet from raw Bytes.
-    pub fn decode(mut data: Bytes) -> Result<Self> {
+    pub fn decode(data: Bytes) -> Result<Self> {
         if data.is_empty() {
             return Err(ProtocolError::Other("empty datagram".into()));
         }
 
         let flag = data[0];
-        let payload = data.split_off(1);
+        let payload = data.slice(1..);
 
         match flag {
             datagram_flags::IPV4 => Ok(Self::Ipv4(payload)),
@@ -61,7 +70,10 @@ impl DatagramPacket {
                 }
                 let seq = u64::from_be_bytes(payload[0..8].try_into().unwrap());
                 let ts = u64::from_be_bytes(payload[8..16].try_into().unwrap());
-                Ok(Self::Ping { seq, timestamp_ms: ts })
+                Ok(Self::Ping {
+                    seq,
+                    timestamp_ms: ts,
+                })
             }
             datagram_flags::PONG => {
                 if payload.len() < 16 {
@@ -69,9 +81,14 @@ impl DatagramPacket {
                 }
                 let seq = u64::from_be_bytes(payload[0..8].try_into().unwrap());
                 let ts = u64::from_be_bytes(payload[8..16].try_into().unwrap());
-                Ok(Self::Pong { seq, timestamp_ms: ts })
+                Ok(Self::Pong {
+                    seq,
+                    timestamp_ms: ts,
+                })
             }
-            other => Err(ProtocolError::Other(format!("unknown datagram flag: 0x{other:02x}"))),
+            other => Err(ProtocolError::Other(format!(
+                "unknown datagram flag: 0x{other:02x}"
+            ))),
         }
     }
 }
@@ -94,7 +111,10 @@ mod tests {
 
     #[test]
     fn test_datagram_ping_roundtrip() {
-        let packet = DatagramPacket::Ping { seq: 99, timestamp_ms: 123456789 };
+        let packet = DatagramPacket::Ping {
+            seq: 99,
+            timestamp_ms: 123456789,
+        };
         let encoded = packet.encode();
         let decoded = DatagramPacket::decode(encoded).unwrap();
         assert_eq!(decoded, packet);

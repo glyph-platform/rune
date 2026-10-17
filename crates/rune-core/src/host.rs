@@ -1,9 +1,9 @@
-use std::collections::HashMap;
-use std::sync::Arc;
 use parking_lot::{Mutex, RwLock};
 use rand::RngCore;
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use rune_crypto::{EndpointId, ReplayFilter};
+use iroh_p2p_core::{EndpointId, ReplayFilter};
 use rune_net::RuneNet;
 use rune_protocol::{
     ControlMessage, JoinRequest, JoinResponse, PeerAnnouncement, PeerInfo, PeerLeave,
@@ -23,11 +23,7 @@ pub struct HostCoordinator {
 }
 
 impl HostCoordinator {
-    pub fn new(
-        net: Arc<RuneNet>,
-        router: CryptokeyRouter,
-        ip_pool: IpPool,
-    ) -> Self {
+    pub fn new(net: Arc<RuneNet>, router: CryptokeyRouter, ip_pool: IpPool) -> Self {
         let host_id = net.endpoint_id();
         let host_ip = ip_pool.host_ip();
 
@@ -149,7 +145,9 @@ async fn handle_join(
     router.add_route(client_id, assigned_ip);
 
     // 5. Update PeerBook with client's direct addresses
-    let _ = net.peer_book().update_raw(client_id, None, &req.client_addrs);
+    let _ = net
+        .peer_book()
+        .update_raw(client_id, None, &req.client_addrs);
 
     let new_peer_info = PeerInfo {
         endpoint_id: client_id,

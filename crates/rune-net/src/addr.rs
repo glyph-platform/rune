@@ -1,19 +1,18 @@
-use std::collections::HashMap;
-use std::net::SocketAddr;
-use std::sync::Arc;
 use iroh::{EndpointAddr, PublicKey, RelayUrl};
-use parking_lot::RwLock;
+pub use iroh_p2p_core::PeerBook;
+use iroh_p2p_core::{EndpointId, Identity};
+use std::net::SocketAddr;
 
-use rune_crypto::{EndpointId, Identity};
-use rune_protocol::NetworkTicket;
 use crate::error::{NetError, Result};
+use rune_protocol::NetworkTicket;
 
 pub fn to_iroh_pubkey(id: EndpointId) -> Result<PublicKey> {
-    PublicKey::from_bytes(id.as_bytes()).map_err(|_| NetError::Other("invalid endpoint id".into()))
+    id.to_iroh_pubkey()
+        .map_err(|e| NetError::Other(e.to_string()))
 }
 
 pub fn from_iroh_pubkey(pk: PublicKey) -> EndpointId {
-    EndpointId(*pk.as_bytes())
+    EndpointId::from(pk)
 }
 
 pub fn ticket_to_endpoint_addr(ticket: &NetworkTicket) -> Result<EndpointAddr> {
@@ -22,10 +21,10 @@ pub fn ticket_to_endpoint_addr(ticket: &NetworkTicket) -> Result<EndpointAddr> {
 
     if let Some(url_str) = &ticket.relay_url {
         let trimmed = url_str.trim();
-        if !trimmed.is_empty() {
-            if let Ok(relay) = trimmed.parse::<RelayUrl>() {
-                addr = addr.with_relay_url(relay);
-            }
+        if !trimmed.is_empty()
+            && let Ok(relay) = trimmed.parse::<RelayUrl>()
+        {
+            addr = addr.with_relay_url(relay);
         }
     }
 
@@ -58,81 +57,4 @@ pub fn endpoint_addr_to_ticket(
     );
     ticket.sign(identity);
     ticket
-}
-
-#[derive(Clone, Default, Debug)]
-pub struct PeerBook {
-    addrs: Arc<RwLock<HashMap<EndpointId, EndpointAddr>>>,
-}
-
-impl PeerBook {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn update(&self, addr: EndpointAddr) {
-        let peer = from_iroh_pubkey(addr.id);
-        let mut map = self.addrs.write();
-        let entry = map.entry(peer).or_insert_with(|| EndpointAddr::new(addr.id));
-        for ip in addr.ip_addrs() {
-            *entry = entry.clone().with_ip_addr(*ip);
-        }
-        for relay in addr.relay_urls() {
-            *entry = entry.clone().with_relay_url(relay.clone());
-        }
-    }
-
-    pub fn update_raw(
-        &self,
-        peer: EndpointId,
-        relay_url: Option<&str>,
-        direct_addrs: &[SocketAddr],
-    ) -> Result<()> {
-        let pubkey = to_iroh_pubkey(peer)?;
-        let mut addr = EndpointAddr::new(pubkey);
-
-        if let Some(url) = relay_url {
-            let trimmed = url.trim();
-            if !trimmed.is_empty() {
-                if let Ok(relay) = trimmed.parse::<RelayUrl>() {
-                    addr = addr.with_relay_url(relay);
-                }
-            }
-        }
-
-        for &sock in direct_addrs {
-            addr = addr.with_ip_addr(sock);
-        }
-
-        self.update(addr);
-        Ok(())
-    }
-
-    pub fn add_ip(&self, peer: EndpointId, ip: SocketAddr) {
-        if let Ok(pubkey) = to_iroh_pubkey(peer) {
-            let mut map = self.addrs.write();
-            let entry = map.entry(peer).or_insert_with(|| EndpointAddr::new(pubkey));
-            *entry = entry.clone().with_ip_addr(ip);
-        }
-    }
-
-    pub fn add_relay(&self, peer: EndpointId, relay: RelayUrl) {
-        if let Ok(pubkey) = to_iroh_pubkey(peer) {
-            let mut map = self.addrs.write();
-            let entry = map.entry(peer).or_insert_with(|| EndpointAddr::new(pubkey));
-            *entry = entry.clone().with_relay_url(relay);
-        }
-    }
-
-    pub fn get(&self, peer: EndpointId) -> Option<EndpointAddr> {
-        self.addrs.read().get(&peer).cloned()
-    }
-
-    pub fn get_or_create(&self, peer: EndpointId) -> Result<EndpointAddr> {
-        if let Some(addr) = self.get(peer) {
-            Ok(addr)
-        } else {
-            Ok(EndpointAddr::new(to_iroh_pubkey(peer)?))
-        }
-    }
 }

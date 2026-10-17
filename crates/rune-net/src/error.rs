@@ -1,6 +1,6 @@
-use thiserror::Error;
-use rune_crypto::CryptoError;
+use iroh_p2p_core::P2pError as CryptoError;
 use rune_protocol::ProtocolError;
+use thiserror::Error;
 
 #[derive(Error, Debug)]
 pub enum NetError {

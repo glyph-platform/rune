@@ -1,11 +1,9 @@
-use std::path::PathBuf;
 use clap::{Parser, Subcommand};
+use std::path::PathBuf;
 use tracing_subscriber::EnvFilter;
 
-use rune_crypto::Identity;
-use rune_daemon::{
-    DaemonClient, DaemonRequest, DaemonResponse, DaemonServer, DaemonState,
-};
+use iroh_p2p_core::Identity;
+use rune_daemon::{DaemonClient, DaemonRequest, DaemonResponse, DaemonServer, DaemonState};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -81,7 +79,8 @@ fn default_identity_path() -> PathBuf {
 
 fn load_or_create_identity() -> anyhow::Result<Identity> {
     let path = default_identity_path();
-    Identity::load_or_create(&path).map_err(|e| anyhow::anyhow!("Failed to load/create identity: {e}"))
+    Identity::load_or_create(&path)
+        .map_err(|e| anyhow::anyhow!("Failed to load/create identity: {e}"))
 }
 
 #[tokio::main]
@@ -99,7 +98,10 @@ async fn main() -> anyhow::Result<()> {
         Commands::Daemon { cmd } => match cmd {
             DaemonCommands::Run { bind } => {
                 let identity = load_or_create_identity()?;
-                println!("Starting Rune Daemon with Node ID: {}", identity.endpoint_id().to_hex());
+                println!(
+                    "Starting Rune Daemon with Node ID: {}",
+                    identity.endpoint_id().to_hex()
+                );
                 let state = DaemonState::new(identity);
                 let server = DaemonServer::new(state);
                 server.run(Some(&bind)).await?;
@@ -114,7 +116,11 @@ async fn main() -> anyhow::Result<()> {
                         use_mock_tun: mock,
                     };
                     match client.send_request(&req).await {
-                        Ok(DaemonResponse::InitResult { ticket, host_ip, cidr }) => {
+                        Ok(DaemonResponse::InitResult {
+                            ticket,
+                            host_ip,
+                            cidr,
+                        }) => {
                             println!("\n  Rune Network Initialized Successfully!");
                             println!("  --------------------------------------");
                             println!("  Virtual IP : {}", host_ip);
@@ -133,14 +139,20 @@ async fn main() -> anyhow::Result<()> {
                     let identity = load_or_create_identity()?;
                     let mut state = DaemonState::new(identity);
                     match state.init_network(name, cidr, mock).await {
-                        Ok(DaemonResponse::InitResult { ticket, host_ip, cidr }) => {
+                        Ok(DaemonResponse::InitResult {
+                            ticket,
+                            host_ip,
+                            cidr,
+                        }) => {
                             println!("\n  Rune Network Initialized Successfully!");
                             println!("  --------------------------------------");
                             println!("  Virtual IP : {}", host_ip);
                             println!("  Subnet CIDR: {}", cidr);
                             println!("\n  Join Ticket (share this with peers):\n");
                             println!("  {}\n", ticket);
-                            println!("  Running network host in foreground (Press Ctrl+C to stop)...");
+                            println!(
+                                "  Running network host in foreground (Press Ctrl+C to stop)..."
+                            );
                             tokio::signal::ctrl_c().await?;
                             println!("\n  Shutting down...");
                             state.teardown();
@@ -153,7 +165,11 @@ async fn main() -> anyhow::Result<()> {
                     }
                 }
             }
-            NetCommands::Join { ticket, hostname, mock } => {
+            NetCommands::Join {
+                ticket,
+                hostname,
+                mock,
+            } => {
                 if client.is_running().await {
                     let req = DaemonRequest::JoinNetwork {
                         ticket,
@@ -161,7 +177,11 @@ async fn main() -> anyhow::Result<()> {
                         use_mock_tun: mock,
                     };
                     match client.send_request(&req).await {
-                        Ok(DaemonResponse::JoinResult { assigned_ip, subnet_prefix, host_endpoint }) => {
+                        Ok(DaemonResponse::JoinResult {
+                            assigned_ip,
+                            subnet_prefix,
+                            host_endpoint,
+                        }) => {
                             println!("\n  Joined Rune Mesh Network Successfully!");
                             println!("  --------------------------------------");
                             println!("  Assigned Virtual IP: {}/{}", assigned_ip, subnet_prefix);
@@ -178,7 +198,11 @@ async fn main() -> anyhow::Result<()> {
                     let identity = load_or_create_identity()?;
                     let mut state = DaemonState::new(identity);
                     match state.join_network(ticket, hostname, mock).await {
-                        Ok(DaemonResponse::JoinResult { assigned_ip, subnet_prefix, host_endpoint }) => {
+                        Ok(DaemonResponse::JoinResult {
+                            assigned_ip,
+                            subnet_prefix,
+                            host_endpoint,
+                        }) => {
                             println!("\n  Joined Rune Mesh Network Successfully!");
                             println!("  --------------------------------------");
                             println!("  Assigned Virtual IP: {}/{}", assigned_ip, subnet_prefix);
@@ -214,10 +238,19 @@ async fn main() -> anyhow::Result<()> {
                 }) => {
                     println!("\n  Rune Status");
                     println!("  -----------");
-                    println!("  State       : {}", if running { "Active" } else { "Idle" });
+                    println!(
+                        "  State       : {}",
+                        if running { "Active" } else { "Idle" }
+                    );
                     println!("  Role        : {}", role);
-                    println!("  Virtual IP  : {}", virtual_ip.unwrap_or_else(|| "none".into()));
-                    println!("  Network     : {}", network_name.unwrap_or_else(|| "none".into()));
+                    println!(
+                        "  Virtual IP  : {}",
+                        virtual_ip.unwrap_or_else(|| "none".into())
+                    );
+                    println!(
+                        "  Network     : {}",
+                        network_name.unwrap_or_else(|| "none".into())
+                    );
                     println!("  Node ID     : {}", endpoint_id);
                     println!("  Active Peers: {}", peers_count);
                     println!();
@@ -237,15 +270,25 @@ async fn main() -> anyhow::Result<()> {
                         println!("No peers currently connected.");
                     } else {
                         println!("\n  Active Mesh Peers ({})", peers.len());
-                        println!("  {:<16} {:<18} {:<24}", "Virtual IP", "Hostname", "Direct Sockets");
+                        println!(
+                            "  {:<16} {:<18} {:<24}",
+                            "Virtual IP", "Hostname", "Direct Sockets"
+                        );
                         println!("  -------------------------------------------------------------");
                         for p in peers {
                             let addrs_str = if p.direct_addrs.is_empty() {
                                 "via relay".to_string()
                             } else {
-                                p.direct_addrs.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ")
+                                p.direct_addrs
+                                    .iter()
+                                    .map(|a| a.to_string())
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
                             };
-                            println!("  {:<16} {:<18} {:<24}", p.virtual_ip, p.hostname, addrs_str);
+                            println!(
+                                "  {:<16} {:<18} {:<24}",
+                                p.virtual_ip, p.hostname, addrs_str
+                            );
                         }
                         println!();
                     }

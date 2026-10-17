@@ -1534,6 +1534,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "iroh-p2p-core"
+version = "0.1.0"
+dependencies = [
+ "bincode",
+ "bytes",
+ "data-encoding",
+ "iroh",
+ "iroh-base",
+ "parking_lot",
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "iroh-relay"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2763,8 +2779,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "iroh-p2p-core",
  "rune-core",
- "rune-crypto",
  "rune-daemon",
  "rune-net",
  "rune-protocol",
@@ -2784,10 +2800,10 @@ dependencies = [
  "bytes",
  "etherparse",
  "ipnet",
+ "iroh-p2p-core",
  "parking_lot",
  "rand 0.8.8",
  "redb",
- "rune-crypto",
  "rune-net",
  "rune-protocol",
  "rune-tun",
@@ -2800,24 +2816,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "rune-crypto"
-version = "0.1.0"
-dependencies = [
- "iroh-base",
- "parking_lot",
- "rand 0.8.8",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "rune-daemon"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "iroh-p2p-core",
  "rand 0.8.8",
  "rune-core",
- "rune-crypto",
  "rune-net",
  "rune-protocol",
  "rune-tun",
@@ -2837,8 +2842,8 @@ dependencies = [
  "bytes",
  "iroh",
  "iroh-base",
+ "iroh-p2p-core",
  "parking_lot",
- "rune-crypto",
  "rune-protocol",
  "thiserror 2.0.21",
  "tokio",
@@ -2852,7 +2857,7 @@ dependencies = [
  "bincode",
  "bytes",
  "data-encoding",
- "rune-crypto",
+ "iroh-p2p-core",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -2864,6 +2869,8 @@ name = "rune-tun"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "futures",
+ "parking_lot",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

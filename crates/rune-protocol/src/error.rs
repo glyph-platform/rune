@@ -1,5 +1,5 @@
+use iroh_p2p_core::P2pError as CryptoError;
 use thiserror::Error;
-use rune_crypto::CryptoError;
 
 #[derive(Error, Debug)]
 pub enum ProtocolError {

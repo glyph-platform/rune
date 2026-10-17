@@ -1,9 +1,9 @@
+use parking_lot::RwLock;
 use std::collections::{HashMap, HashSet};
 use std::net::Ipv4Addr;
 use std::sync::Arc;
-use parking_lot::RwLock;
 
-use rune_crypto::EndpointId;
+use iroh_p2p_core::EndpointId;
 
 /// WireGuard-style Cryptokey Routing table.
 /// Binds virtual IP addresses to Ed25519 cryptographic EndpointIds.
@@ -27,12 +27,11 @@ impl CryptokeyRouter {
     pub fn add_route(&self, peer: EndpointId, ip: Ipv4Addr) {
         let mut inner = self.inner.write();
         // If IP was previously assigned to another peer, clean it up
-        if let Some(old_peer) = inner.ip_to_peer.insert(ip, peer) {
-            if old_peer != peer {
-                if let Some(ips) = inner.peer_to_ips.get_mut(&old_peer) {
-                    ips.remove(&ip);
-                }
-            }
+        if let Some(old_peer) = inner.ip_to_peer.insert(ip, peer)
+            && old_peer != peer
+            && let Some(ips) = inner.peer_to_ips.get_mut(&old_peer)
+        {
+            ips.remove(&ip);
         }
         inner.peer_to_ips.entry(peer).or_default().insert(ip);
     }
@@ -50,10 +49,10 @@ impl CryptokeyRouter {
     /// Remove a specific IP route.
     pub fn remove_route(&self, ip: Ipv4Addr) {
         let mut inner = self.inner.write();
-        if let Some(peer) = inner.ip_to_peer.remove(&ip) {
-            if let Some(ips) = inner.peer_to_ips.get_mut(&peer) {
-                ips.remove(&ip);
-            }
+        if let Some(peer) = inner.ip_to_peer.remove(&ip)
+            && let Some(ips) = inner.peer_to_ips.get_mut(&peer)
+        {
+            ips.remove(&ip);
         }
     }
 
@@ -75,7 +74,11 @@ impl CryptokeyRouter {
     /// Get all configured routes.
     pub fn list_routes(&self) -> Vec<(Ipv4Addr, EndpointId)> {
         let inner = self.inner.read();
-        inner.ip_to_peer.iter().map(|(&ip, &peer)| (ip, peer)).collect()
+        inner
+            .ip_to_peer
+            .iter()
+            .map(|(&ip, &peer)| (ip, peer))
+            .collect()
     }
 }
 

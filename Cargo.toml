@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/rune-crypto",
     "crates/rune-protocol",
     "crates/rune-tun",
     "crates/rune-net",
@@ -17,7 +16,7 @@ license = "MIT OR Apache-2.0"
 authors = ["Rune Contributors"]
 
 [workspace.dependencies]
-rune-crypto = { path = "crates/rune-crypto" }
+iroh-p2p-core = { path = "../iroh-p2p-core" }
 rune-protocol = { path = "crates/rune-protocol" }
 rune-tun = { path = "crates/rune-tun" }
 rune-net = { path = "crates/rune-net" }

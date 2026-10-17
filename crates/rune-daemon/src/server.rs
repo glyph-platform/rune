@@ -4,7 +4,7 @@ use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
-use crate::ipc::{DaemonRequest, DaemonResponse, DEFAULT_DAEMON_ADDR};
+use crate::ipc::{DEFAULT_DAEMON_ADDR, DaemonRequest, DaemonResponse};
 use crate::state::DaemonState;
 
 pub struct DaemonServer {

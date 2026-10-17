@@ -1,11 +1,11 @@
+use ipnet::Ipv4Net;
+use redb::{Database, ReadableTable, TableDefinition};
 use std::collections::{BTreeMap, HashMap};
 use std::net::Ipv4Addr;
 use std::path::Path;
-use ipnet::Ipv4Net;
-use redb::{Database, ReadableTable, TableDefinition};
 
-use rune_crypto::EndpointId;
 use crate::error::{CoreError, Result};
+use iroh_p2p_core::EndpointId;
 
 const LEASES_TABLE: TableDefinition<&[u8], &[u8]> = TableDefinition::new("leases");
 
@@ -42,26 +42,26 @@ impl IpPool {
             }
             if let Ok(database) = Database::create(path) {
                 // Load existing leases from redb
-                if let Ok(read_txn) = database.begin_read() {
-                    if let Ok(table) = read_txn.open_table(LEASES_TABLE) {
-                        if let Ok(iter) = table.iter() {
-                            for item in iter.flatten() {
-                                let key_bytes = item.0.value();
-                                let val_bytes = item.1.value();
-                                if key_bytes.len() == 32 && val_bytes.len() == 4 {
-                                    if let Ok(id) = EndpointId::from_slice(key_bytes) {
-                                        let ip = Ipv4Addr::new(
-                                            val_bytes[0],
-                                            val_bytes[1],
-                                            val_bytes[2],
-                                            val_bytes[3],
-                                        );
-                                        if network.contains(&ip) && ip != host_ip {
-                                            leases.insert(id, ip);
-                                            allocated_ips.insert(ip, id);
-                                        }
-                                    }
-                                }
+                if let Ok(read_txn) = database.begin_read()
+                    && let Ok(table) = read_txn.open_table(LEASES_TABLE)
+                    && let Ok(iter) = table.iter()
+                {
+                    for item in iter.flatten() {
+                        let key_bytes = item.0.value();
+                        let val_bytes = item.1.value();
+                        if key_bytes.len() == 32
+                            && val_bytes.len() == 4
+                            && let Ok(id) = EndpointId::from_slice(key_bytes)
+                        {
+                            let ip = Ipv4Addr::new(
+                                val_bytes[0],
+                                val_bytes[1],
+                                val_bytes[2],
+                                val_bytes[3],
+                            );
+                            if network.contains(&ip) && ip != host_ip {
+                                leases.insert(id, ip);
+                                allocated_ips.insert(ip, id);
                             }
                         }
                     }
@@ -98,14 +98,13 @@ impl IpPool {
         }
 
         // Check if requested IP is valid and available
-        if let Some(req_ip) = requested {
-            if self.network.contains(&req_ip)
-                && req_ip != self.host_ip
-                && !self.allocated_ips.contains_key(&req_ip)
-            {
-                self.record_lease(peer, req_ip)?;
-                return Ok(req_ip);
-            }
+        if let Some(req_ip) = requested
+            && self.network.contains(&req_ip)
+            && req_ip != self.host_ip
+            && !self.allocated_ips.contains_key(&req_ip)
+        {
+            self.record_lease(peer, req_ip)?;
+            return Ok(req_ip);
         }
 
         // Find next free IP in subnet
@@ -125,13 +124,13 @@ impl IpPool {
     pub fn release(&mut self, peer: EndpointId) -> Option<Ipv4Addr> {
         if let Some(ip) = self.leases.remove(&peer) {
             self.allocated_ips.remove(&ip);
-            if let Some(db) = &self.db {
-                if let Ok(write_txn) = db.begin_write() {
-                    if let Ok(mut table) = write_txn.open_table(LEASES_TABLE) {
-                        let _ = table.remove(peer.as_bytes().as_slice());
-                    }
-                    let _ = write_txn.commit();
+            if let Some(db) = &self.db
+                && let Ok(write_txn) = db.begin_write()
+            {
+                if let Ok(mut table) = write_txn.open_table(LEASES_TABLE) {
+                    let _ = table.remove(peer.as_bytes().as_slice());
                 }
+                let _ = write_txn.commit();
             }
             Some(ip)
         } else {

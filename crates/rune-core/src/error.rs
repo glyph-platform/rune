@@ -1,8 +1,8 @@
-use thiserror::Error;
-use rune_crypto::CryptoError;
+use iroh_p2p_core::{EndpointId, P2pError as CryptoError};
 use rune_net::NetError;
 use rune_protocol::ProtocolError;
 use rune_tun::TunError;
+use thiserror::Error;
 
 #[derive(Error, Debug)]
 pub enum CoreError {
@@ -31,7 +31,7 @@ pub enum CoreError {
     Routing(String),
 
     #[error("ingress anti-spoofing violation: packet src {0} is not allowed for peer {1}")]
-    AntiSpoofing(std::net::Ipv4Addr, rune_crypto::EndpointId),
+    AntiSpoofing(std::net::Ipv4Addr, EndpointId),
 
     #[error("join rejected: {0}")]
     JoinRejected(String),

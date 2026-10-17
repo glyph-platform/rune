@@ -22,10 +22,9 @@ Rune создает изолированную виртуальную L3 IP-се
 ```text
 rune/
 ├── crates/
-│   ├── rune-crypto/       # Идентичность Ed25519, подписи, ReplayFilter
 │   ├── rune-protocol/     # Сетевые тикеты (Base32), кодеки Control Plane, формат датаграмм
 │   ├── rune-tun/          # Драйвер TUN (tun-rs, wintun на Windows, mock для тестов)
-│   ├── rune-net/          # iroh Endpoint, PeerBook, сессии, обмен QUIC Datagrams
+│   ├── rune-net/          # iroh Endpoint, сессии, обмен QUIC Datagrams (использует iroh-p2p-core)
 │   ├── rune-core/         # Cryptokey Router, Ingress Anti-spoofing, DHCP-пул (redb)
 │   ├── rune-daemon/       # Фоновый сервис ОС, локальный IPC-сервер
 │   └── rune-cli/          # CLI-бинарник (команды init, join, status, peers, down)
@@ -33,6 +32,8 @@ rune/
 ├── ARCHITECTURE.md
 └── README.md
 ```
+
+> **Общие P2P-примитивы**: Криптографическая идентичность (`Identity`, `EndpointId`), подписи (`WireSignature`), защита от повторов (`ReplayFilter`), каталог адресов (`PeerBook`) и фрейминг вынесены в общую библиотеку [`iroh-p2p-core`](https://github.com/glyph-messenger/iroh-p2p-core), используемую также мессенджером Glyph.
 
 ---
 
@@ -83,6 +84,35 @@ cargo run --bin rune -- down
 ### 5. Запуск системного демона
 ```bash
 cargo run --bin rune -- daemon run --bind 127.0.0.1:48123
+```
+
+---
+
+## Релизы и автоматический деплой
+
+Сборка и публикация исполняемых файлов автоматизированы через GitHub Actions (по аналогии со стеком Glyph):
+
+- **CI (`.github/workflows/ci.yml`)**: Автоматическая проверка форматирования (`cargo fmt`), проверка линтером (`cargo clippy -D warnings`), запуск сквозных и модульных тестов (`cargo test`), верификация сборки бинарника.
+- **Release (`.github/workflows/release.yml`)**:
+  - Мультиплатформенная матрица сборки: Linux (`x86_64`), Windows (`x86_64` с автоматическим бандлингом `wintun.dll`), macOS (`arm64`).
+  - **Pre-releases**: автоматически публикуются на каждый пуш в ветку `main`.
+  - **Stable releases**: автоматически публикуются при пушах в релизные ветки (`release`, `release/*`) или создании тегов `v*`.
+  - Формирование SHA-256 контрольных сумм и файла заметок к релизу (`RELEASE_NOTES.md`).
+
+### Запуск через Docker
+
+Для развертывания ноды на сервере или в облаке:
+```bash
+docker compose up -d
+```
+Или напрямую:
+```bash
+docker run -d --name rune \
+  --cap-add=NET_ADMIN \
+  --device=/dev/net/tun \
+  --net=host \
+  -v rune-data:/root/.rune \
+  rune daemon run
 ```
 
 ---

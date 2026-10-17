@@ -1,0 +1,16 @@
+services:
+  rune:
+    build: .
+    container_name: rune
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - rune-data:/root/.rune
+    network_mode: host
+    command: ["daemon", "run", "--bind", "127.0.0.1:48123"]
+
+volumes:
+  rune-data:

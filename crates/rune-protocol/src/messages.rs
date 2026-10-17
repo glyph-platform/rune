@@ -1,8 +1,8 @@
-use std::net::{Ipv4Addr, SocketAddr};
 use serde::{Deserialize, Serialize};
+use std::net::{Ipv4Addr, SocketAddr};
 
-use rune_crypto::{EndpointId, Identity, WireSignature, verify};
 use crate::error::Result;
+use iroh_p2p_core::{EndpointId, Identity, WireSignature, verify};
 
 pub const MSG_SIGN_DOMAIN: &[u8] = b"rune-ctrl-v1";
 
@@ -114,11 +114,7 @@ pub struct PeerAnnouncement {
 }
 
 impl PeerAnnouncement {
-    pub fn new_unsigned(
-        peer: PeerInfo,
-        timestamp_ms: u64,
-        nonce: [u8; 16],
-    ) -> Self {
+    pub fn new_unsigned(peer: PeerInfo, timestamp_ms: u64, nonce: [u8; 16]) -> Self {
         Self {
             peer,
             timestamp_ms,

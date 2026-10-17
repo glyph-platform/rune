@@ -1,12 +1,12 @@
+use data_encoding::BASE32_NOPAD;
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::net::SocketAddr;
 use std::str::FromStr;
-use data_encoding::BASE32_NOPAD;
-use serde::{Deserialize, Serialize};
 
-use rune_crypto::{EndpointId, Identity, WireSignature, verify};
 use crate::constants::TICKET_PREFIX;
 use crate::error::{ProtocolError, Result};
+use iroh_p2p_core::{EndpointId, Identity, WireSignature, verify};
 
 pub const TICKET_SIGN_DOMAIN: &[u8] = b"rune-ticket-v1";
 

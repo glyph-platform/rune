@@ -1,0 +1,231 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+      - release
+      - "release/**"
+      - "release-*"
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      is_prerelease:
+        description: "Mark as pre-release (true/false)? Leave unchecked for auto-detection."
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Build Linux (x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: wild-linker/action@latest
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --bin rune
+
+      - name: Package Linux archive
+        run: |
+          mkdir -p dist
+          cp target/release/rune dist/rune
+          chmod +x dist/rune
+          tar -czf dist/rune-linux-x86_64.tar.gz -C dist rune
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: rune-linux-x86_64
+          path: dist/rune-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (x86_64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --bin rune
+
+      - name: Download Wintun driver and package Windows archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist
+          Copy-Item target/release/rune.exe -Destination dist/rune.exe
+          
+          # Download official Wintun binary for Windows TUN driver support
+          $wintunZip = "$env:RUNNER_TEMP\wintun.zip"
+          try {
+            Invoke-WebRequest -Uri "https://www.wintun.net/builds/wintun-0.14.1.zip" -OutFile $wintunZip -TimeoutSec 30
+            Expand-Archive -Path $wintunZip -DestinationPath "$env:RUNNER_TEMP\wintun" -Force
+            Copy-Item "$env:RUNNER_TEMP\wintun\wintun\bin\amd64\wintun.dll" -Destination dist/wintun.dll
+          } catch {
+            Write-Warning "Failed to download prebuilt wintun.dll: $_"
+          }
+
+          Compress-Archive -Path dist/* -DestinationPath dist/rune-windows-x86_64.zip
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: rune-windows-x86_64
+          path: dist/rune-windows-x86_64.zip
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS (Apple Silicon / aarch64)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --bin rune
+
+      - name: Package macOS archive
+        run: |
+          mkdir -p dist
+          cp target/release/rune dist/rune
+          chmod +x dist/rune
+          tar -czf dist/rune-macos-aarch64.tar.gz -C dist rune
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: rune-macos-aarch64
+          path: dist/rune-macos-aarch64.tar.gz
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Release
+    needs: [build-linux, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums
+        run: |
+          cd dist
+          sha256sum rune-linux-x86_64.tar.gz rune-windows-x86_64.zip rune-macos-aarch64.tar.gz > SHA256SUMS.txt
+          echo "Computed SHA256 checksums:"
+          cat SHA256SUMS.txt
+
+      - name: Compute release metadata
+        id: meta
+        run: |
+          VERSION=$(grep -m 1 '^version = ' Cargo.toml | cut -d '"' -f 2)
+          if [ -z "$VERSION" ]; then
+            VERSION="0.1.0"
+          fi
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          RUN_NUM="${{ github.run_number }}"
+          REF_NAME="${{ github.ref_name }}"
+          EVENT_NAME="${{ github.event_name }}"
+
+          # Determine whether this build is a pre-release or stable release
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "${{ inputs.is_prerelease }}" = "true" ]; then
+            IS_PRERELEASE=true
+          elif [ "$REF_NAME" = "main" ]; then
+            IS_PRERELEASE=true
+          else
+            IS_PRERELEASE=false
+          fi
+
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            TAG="v${VERSION}-pre.${RUN_NUM}"
+            TITLE="Rune v${VERSION}-pre.${RUN_NUM} (${SHORT_SHA})"
+            PRERELEASE_OPT="--prerelease"
+            TYPE_LABEL="Pre-release (main branch)"
+          else
+            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+              TAG="${REF_NAME}"
+              TITLE="Rune ${TAG}"
+            else
+              TAG="v${VERSION}-rel.${RUN_NUM}"
+              TITLE="Rune v${VERSION} (build ${RUN_NUM})"
+            fi
+            PRERELEASE_OPT=""
+            TYPE_LABEL="Stable Release"
+          fi
+
+          echo "TAG=$TAG" >> $GITHUB_ENV
+          echo "TITLE=$TITLE" >> $GITHUB_ENV
+          echo "PRERELEASE_OPT=$PRERELEASE_OPT" >> $GITHUB_ENV
+          echo "SHORT_SHA=$SHORT_SHA" >> $GITHUB_ENV
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          echo "TYPE_LABEL=$TYPE_LABEL" >> $GITHUB_ENV
+
+      - name: Prepare release notes
+        run: |
+          cat <<EOF > dist/RELEASE_NOTES.md
+          ## ${TITLE}
+
+          - **Build:** \`${SHORT_SHA}\`
+          - **Release Type:** ${TYPE_LABEL}
+
+          ### Downloads
+          | Platform | Architecture | Archive |
+          |---|---|---|
+          | Linux | x86_64 | \`rune-linux-x86_64.tar.gz\` |
+          | Windows | x86_64 | \`rune-windows-x86_64.zip\` (includes \`wintun.dll\`) |
+          | macOS | Apple Silicon (arm64) | \`rune-macos-aarch64.tar.gz\` |
+
+          ### Checksums (SHA-256)
+          \`\`\`
+          $(cat dist/SHA256SUMS.txt)
+          \`\`\`
+          EOF
+          cat dist/RELEASE_NOTES.md
+
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+        run: |
+          TARGET_REPO="${{ vars.RELEASE_REPO || github.repository }}"
+          echo "Target repository for release: ${TARGET_REPO}"
+
+          # Initialize target repository with README if it has no commits yet
+          if ! gh api "repos/${TARGET_REPO}/commits" --silent 2>/dev/null; then
+            echo "Repository ${TARGET_REPO} has no commits yet. Initializing..."
+            CONTENT_B64=$(printf "# Rune Releases\n\nOfficial binary releases and downloads for Rune Mesh VPN." | base64 -w 0)
+            gh api --method PUT "repos/${TARGET_REPO}/contents/README.md" \
+              -f message="Initial commit: initialize releases repository" \
+              -f content="$CONTENT_B64" || true
+          fi
+
+          echo "Creating release $TAG ($TITLE) in $TARGET_REPO..."
+
+          EXTRA_ARGS=()
+          if [ -n "$PRERELEASE_OPT" ]; then
+            EXTRA_ARGS+=("$PRERELEASE_OPT")
+          fi
+
+          gh release create "$TAG" \
+            dist/rune-linux-x86_64.tar.gz \
+            dist/rune-windows-x86_64.zip \
+            dist/rune-macos-aarch64.tar.gz \
+            dist/SHA256SUMS.txt \
+            --repo "$TARGET_REPO" \
+            --title "$TITLE" \
+            --notes-file dist/RELEASE_NOTES.md \
+            "${EXTRA_ARGS[@]}"
+
+          echo "Release successfully published to https://github.com/${TARGET_REPO}/releases/tag/${TAG}"
