@@ -1536,6 +1536,7 @@ dependencies = [
 [[package]]
 name = "iroh-p2p-core"
 version = "0.1.0"
+source = "git+https://github.com/glyph-messenger/iroh-p2p-core.git#5667e239375937da1a283fc86ad51a9bc8bf3ea4"
 dependencies = [
  "bincode",
  "bytes",
