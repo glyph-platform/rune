@@ -33,7 +33,7 @@ rune/
 └── README.md
 ```
 
-> **Общие P2P-примитивы**: Криптографическая идентичность (`Identity`, `EndpointId`), подписи (`WireSignature`), защита от повторов (`ReplayFilter`), каталог адресов (`PeerBook`) и фрейминг вынесены в общую библиотеку [`iroh-p2p-core`](https://github.com/glyph-messenger/iroh-p2p-core), используемую также мессенджером Glyph.
+> **Общие P2P-примитивы**: Криптографическая идентичность (`Identity`, `EndpointId`), подписи (`WireSignature`), защита от повторов (`ReplayFilter`), каталог адресов (`PeerBook`) и фрейминг вынесены в общую библиотеку [`iroh-p2p-core`](https://github.com/glyph-platform/iroh-p2p-core), используемую также мессенджером Glyph.
 
 ---
 

@@ -153,7 +153,7 @@ rune/
 
 | Крейт / Модуль | Обязанности | Источник |
 |---|---|---|
-| `iroh-p2p-core` | `Identity` (Ed25519), `EndpointId`, `WireSignature`, `ReplayFilter`, `PeerBook`, `SignedTicket`, потоковый фрейминг. | Общая библиотека `glyph-messenger/iroh-p2p-core`. |
+| `iroh-p2p-core` | `Identity` (Ed25519), `EndpointId`, `WireSignature`, `ReplayFilter`, `PeerBook`, `SignedTicket`, потоковый фрейминг. | Общая библиотека `glyph-platform/iroh-p2p-core`. |
 | `rune-protocol` | Структуры Handshake, Lease, RouteUpdate, сериализация пакетов Data Plane. | Разработка на базе `iroh-p2p-core`. |
 | `rune-tun` | Абстракция над TUN-интерфейсом: `create_tun()`, `poll_recv()`, `poll_send()`, MockTun. | Новая разработка (Wintun / OS tun). |
 | `rune-net` | Запуск `iroh::Endpoint`, неблокирующий `ConnectionManager`, прием/отправка QUIC Datagrams. | Основано на `iroh` и `iroh-p2p-core::PeerBook`. |

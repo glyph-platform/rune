@@ -16,7 +16,7 @@ license = "MIT OR Apache-2.0"
 authors = ["Rune Contributors"]
 
 [workspace.dependencies]
-iroh-p2p-core = { git = "https://github.com/glyph-messenger/iroh-p2p-core.git" }
+iroh-p2p-core = { git = "https://github.com/glyph-platform/iroh-p2p-core.git" }
 rune-protocol = { path = "crates/rune-protocol" }
 rune-tun = { path = "crates/rune-tun" }
 rune-net = { path = "crates/rune-net" }
