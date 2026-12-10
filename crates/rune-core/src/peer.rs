@@ -27,7 +27,7 @@ impl PeerNode {
         // 1. Verify ticket validity
         ticket.verify()?;
 
-        let host_id = ticket.host_endpoint;
+        let host_id = ticket.host_endpoint();
 
         // 2. Add host to PeerBook
         let host_endpoint_addr = rune_net::ticket_to_endpoint_addr(&ticket)?;
@@ -77,7 +77,7 @@ impl PeerNode {
 
         // 5. Populate local router with host virtual IP (first IP in CIDR)
         let network: ipnet::Ipv4Net = ticket
-            .network_cidr
+            .network_cidr()
             .parse()
             .unwrap_or_else(|_| "10.0.0.0/24".parse().unwrap());
         let host_ip = network.hosts().next().unwrap_or(Ipv4Addr::new(10, 0, 0, 1));

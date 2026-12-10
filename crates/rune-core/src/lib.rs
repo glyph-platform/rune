@@ -20,8 +20,23 @@ mod tests {
     use iroh_p2p_core::Identity;
     use rune_net::RuneNet;
     use rune_tun::{TunConfig, create_mock_tun};
-    use std::net::Ipv4Addr;
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
     use std::sync::Arc;
+
+    fn loopback_addrs(net: &RuneNet) -> Vec<SocketAddr> {
+        net.endpoint()
+            .bound_sockets()
+            .into_iter()
+            .map(|socket| {
+                let ip = match socket.ip() {
+                    IpAddr::V4(ip) if ip.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
+                    IpAddr::V6(ip) if ip.is_unspecified() => IpAddr::V6(Ipv6Addr::LOCALHOST),
+                    ip => ip,
+                };
+                SocketAddr::new(ip, socket.port())
+            })
+            .collect()
+    }
 
     #[tokio::test]
     async fn test_end_to_end_mesh_vpn() {
@@ -50,7 +65,14 @@ mod tests {
             PacketForwarder::spawn(alice_tun_arc, alice_net.clone(), alice_router.clone());
 
         // Alice creates network ticket
-        let ticket = alice_net.ticket("Rune-Test-Mesh", "10.0.0.0/24", [42u8; 16]);
+        let mut ticket = alice_net
+            .ticket("Rune-Test-Mesh", "10.0.0.0/24", [42u8; 16])
+            .unwrap();
+        // In local unit tests, connect directly via local loopback without external relay
+        ticket.0.relay_url = None;
+        ticket.0.direct_addrs = loopback_addrs(&alice_net);
+        assert!(!ticket.0.direct_addrs.is_empty());
+        ticket.sign(&alice_id).unwrap();
 
         // --- 2. Bob (Joining Node) ---
         let bob_id = Identity::generate();

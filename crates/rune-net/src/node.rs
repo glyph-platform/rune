@@ -41,8 +41,8 @@ impl RuneNet {
             .bind()
             .await?;
 
-        // Wait until online or local sockets bound
-        let _ = endpoint.online().await;
+        // Wait briefly for relay discovery without preventing local/offline startup.
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(5), endpoint.online()).await;
 
         let peer_book = PeerBook::new();
         let conn_mgr = ConnectionManager::new(endpoint.clone(), peer_book.clone(), datagram_tx);
@@ -105,7 +105,7 @@ impl RuneNet {
             .await
     }
 
-    pub fn ticket(&self, name: &str, cidr: &str, net_id: [u8; 16]) -> NetworkTicket {
+    pub fn ticket(&self, name: &str, cidr: &str, net_id: [u8; 16]) -> Result<NetworkTicket> {
         let addr = self.endpoint.addr();
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

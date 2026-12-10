@@ -1,26 +1,42 @@
-use data_encoding::BASE32_NOPAD;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::net::SocketAddr;
+use std::ops::{Deref, DerefMut};
 use std::str::FromStr;
 
 use crate::constants::TICKET_PREFIX;
 use crate::error::{ProtocolError, Result};
-use iroh_p2p_core::{EndpointId, Identity, WireSignature, verify};
+pub use iroh_p2p_core::SignedTicket;
+use iroh_p2p_core::{EndpointId, Identity};
 
-pub const TICKET_SIGN_DOMAIN: &[u8] = b"rune-ticket-v1";
+pub const TICKET_SIGN_DOMAIN: &[u8] = iroh_p2p_core::TICKET_SIGN_DOMAIN;
 
-/// A self-contained ticket allowing nodes to discover and join a Rune mesh network.
+/// Mesh network payload carried inside a cryptographically signed P2P ticket.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub struct NetworkTicket {
+pub struct NetworkPayload {
     pub network_id: [u8; 16],
     pub network_name: String,
     pub network_cidr: String,
-    pub host_endpoint: EndpointId,
-    pub relay_url: Option<String>,
-    pub direct_addrs: Vec<SocketAddr>,
-    pub created_at_ms: u64,
-    pub signature: WireSignature,
+}
+
+/// A self-contained ticket allowing nodes to discover and join a Rune mesh network,
+/// backed by `iroh-p2p-core::SignedTicket`.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct NetworkTicket(pub SignedTicket<NetworkPayload>);
+
+impl Deref for NetworkTicket {
+    type Target = SignedTicket<NetworkPayload>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for NetworkTicket {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
 }
 
 impl NetworkTicket {
@@ -33,77 +49,90 @@ impl NetworkTicket {
         direct_addrs: Vec<SocketAddr>,
         created_at_ms: u64,
     ) -> Self {
-        Self {
-            network_id,
-            network_name: network_name.into(),
-            network_cidr: network_cidr.into(),
+        Self(SignedTicket::new_unsigned_scoped(
             host_endpoint,
             relay_url,
             direct_addrs,
             created_at_ms,
-            signature: WireSignature::default(),
+            TICKET_PREFIX,
+            NetworkPayload {
+                network_id,
+                network_name: network_name.into(),
+                network_cidr: network_cidr.into(),
+            },
+        ))
+    }
+
+    pub fn host_endpoint(&self) -> EndpointId {
+        self.0.endpoint_id
+    }
+
+    pub fn network_id(&self) -> [u8; 16] {
+        self.0.payload.network_id
+    }
+
+    pub fn network_name(&self) -> &str {
+        &self.0.payload.network_name
+    }
+
+    pub fn network_cidr(&self) -> &str {
+        &self.0.payload.network_cidr
+    }
+
+    fn verify_scope(&self) -> Result<()> {
+        if self.0.app_scope.as_deref() != Some(TICKET_PREFIX) {
+            return Err(ProtocolError::TicketFormat(format!(
+                "ticket is not scoped to '{TICKET_PREFIX}'"
+            )));
         }
+        Ok(())
     }
 
     /// Canonical bytes that are signed by the host Identity.
-    pub fn sign_bytes(&self) -> Vec<u8> {
-        #[derive(Serialize)]
-        struct TicketSignPayload<'a> {
-            domain: &'static [u8],
-            network_id: &'a [u8; 16],
-            network_name: &'a str,
-            network_cidr: &'a str,
-            host_endpoint: &'a EndpointId,
-            relay_url: &'a Option<String>,
-            direct_addrs: &'a [SocketAddr],
-            created_at_ms: u64,
-        }
-
-        let payload = TicketSignPayload {
-            domain: TICKET_SIGN_DOMAIN,
-            network_id: &self.network_id,
-            network_name: &self.network_name,
-            network_cidr: &self.network_cidr,
-            host_endpoint: &self.host_endpoint,
-            relay_url: &self.relay_url,
-            direct_addrs: &self.direct_addrs,
-            created_at_ms: self.created_at_ms,
-        };
-
-        bincode::serialize(&payload).unwrap_or_default()
+    pub fn sign_bytes(&self) -> Result<Vec<u8>> {
+        self.verify_scope()?;
+        self.0.sign_bytes().map_err(ProtocolError::Crypto)
     }
 
     /// Sign this ticket using the host's Identity.
-    pub fn sign(&mut self, identity: &Identity) {
-        let bytes = self.sign_bytes();
-        self.signature = WireSignature(identity.sign(&bytes));
+    pub fn sign(&mut self, identity: &Identity) -> Result<()> {
+        self.verify_scope()?;
+        self.0.sign(identity).map_err(ProtocolError::Crypto)
     }
 
     /// Verify ticket signature against host_endpoint.
     pub fn verify(&self) -> Result<()> {
-        let bytes = self.sign_bytes();
-        verify(&self.host_endpoint, &bytes, self.signature.as_bytes())?;
-        Ok(())
+        self.verify_scope()?;
+        self.0.verify().map_err(ProtocolError::Crypto)
     }
 
     /// Encode to `rune-net:v1:...` Base32 string.
     pub fn encode_string(&self) -> Result<String> {
-        let binary = bincode::serialize(self)?;
-        let mut encoded = BASE32_NOPAD.encode(&binary);
-        encoded.make_ascii_lowercase();
-        Ok(format!("{TICKET_PREFIX}{encoded}"))
+        self.verify_scope()?;
+        self.0
+            .encode_base32(TICKET_PREFIX)
+            .map_err(|e| ProtocolError::TicketFormat(e.to_string()))
     }
 
     /// Decode from Base32 string.
     pub fn decode_string(s: &str) -> Result<Self> {
-        let s = s.trim();
-        let rest = s.strip_prefix(TICKET_PREFIX).unwrap_or(s);
-        let binary = BASE32_NOPAD
-            .decode(rest.to_ascii_uppercase().as_bytes())
+        let ticket = SignedTicket::decode_base32(s, TICKET_PREFIX)
             .map_err(|e| ProtocolError::TicketFormat(e.to_string()))?;
-        let ticket: Self = bincode::deserialize(&binary)?;
-        ticket.verify()?;
+        let ticket = Self(ticket);
+        ticket.verify_scope()?;
         Ok(ticket)
+    }
+}
+
+impl From<SignedTicket<NetworkPayload>> for NetworkTicket {
+    fn from(inner: SignedTicket<NetworkPayload>) -> Self {
+        Self(inner)
+    }
+}
+
+impl From<NetworkTicket> for SignedTicket<NetworkPayload> {
+    fn from(ticket: NetworkTicket) -> Self {
+        ticket.0
     }
 }
 
@@ -140,7 +169,7 @@ mod tests {
             vec!["127.0.0.1:8080".parse().unwrap()],
             1700000000000,
         );
-        ticket.sign(&id);
+        ticket.sign(&id).unwrap();
         assert!(ticket.verify().is_ok());
 
         let encoded = ticket.encode_string().unwrap();
@@ -148,6 +177,32 @@ mod tests {
 
         let decoded = NetworkTicket::decode_string(&encoded).unwrap();
         assert_eq!(ticket, decoded);
+    }
+
+    #[test]
+    fn test_unscoped_cross_application_ticket_rejected() {
+        let id = Identity::generate();
+        let payload = NetworkPayload {
+            network_id: [7u8; 16],
+            network_name: "Foreign Mesh".into(),
+            network_cidr: "10.0.0.0/24".into(),
+        };
+        let mut foreign =
+            SignedTicket::new_unsigned(id.endpoint_id(), None, vec![], 1700000000000, payload);
+        foreign.sign(&id).unwrap();
+
+        let encoded = foreign.encode_base32("foreign-net:v1:").unwrap();
+        let forged = encoded.replace("foreign-net:v1:", TICKET_PREFIX);
+        let wrapped = NetworkTicket::from(foreign);
+
+        assert!(matches!(
+            wrapped.verify(),
+            Err(ProtocolError::TicketFormat(message)) if message.contains("scope")
+        ));
+        assert!(matches!(
+            NetworkTicket::decode_string(&forged),
+            Err(ProtocolError::TicketFormat(message)) if message.contains("scope")
+        ));
     }
 
     #[test]
@@ -162,10 +217,10 @@ mod tests {
             vec![],
             1700000000000,
         );
-        ticket.sign(&id);
+        ticket.sign(&id).unwrap();
 
         let mut tampered = ticket.clone();
-        tampered.network_name = "Evil Modified Mesh".to_string();
+        tampered.payload.network_name = "Evil Modified Mesh".to_string();
         assert!(tampered.verify().is_err());
     }
 }

@@ -20,7 +20,7 @@ pub struct InboundControl {
 pub enum NetEvent {
     Listening {
         endpoint_id: EndpointId,
-        ticket: NetworkTicket,
+        ticket: Box<NetworkTicket>,
     },
     PeerConnected {
         endpoint_id: EndpointId,

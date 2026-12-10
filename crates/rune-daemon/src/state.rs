@@ -99,7 +99,9 @@ impl DaemonState {
 
         let mut net_id = [0u8; 16];
         rand::thread_rng().fill_bytes(&mut net_id);
-        let ticket = net.ticket(&name, &cidr, net_id);
+        let ticket = net
+            .ticket(&name, &cidr, net_id)
+            .map_err(|e| format!("Ticket error: {e}"))?;
         let ticket_str = ticket
             .encode_string()
             .map_err(|e| format!("Ticket encoding error: {e}"))?;
@@ -179,7 +181,7 @@ impl DaemonState {
 
         let forwarder = PacketForwarder::spawn(tun, net.clone(), router.clone());
 
-        let host_endpoint = ticket.host_endpoint.to_hex();
+        let host_endpoint = ticket.host_endpoint().to_hex();
         self.session = Some(ActiveSession::Peer {
             _peer_node: peer_node,
             forwarder,
@@ -225,7 +227,7 @@ impl DaemonState {
                     running: true,
                     role: "peer".into(),
                     virtual_ip: Some(assigned_ip.to_string()),
-                    network_name: Some(ticket.network_name.clone()),
+                    network_name: Some(ticket.network_name().to_string()),
                     endpoint_id: self.endpoint_id(),
                     peers_count,
                 }

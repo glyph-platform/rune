@@ -2,7 +2,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
 use crate::auth::AuthToken;
-use crate::ipc::{DaemonRequest, DaemonResponse, IpcRequest, is_named_pipe};
+#[cfg(windows)]
+use crate::ipc::is_named_pipe;
+use crate::ipc::{DaemonRequest, DaemonResponse, IpcRequest};
 
 #[derive(Clone, Debug)]
 pub struct DaemonClient {

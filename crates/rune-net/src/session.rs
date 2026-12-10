@@ -122,13 +122,13 @@ impl ConnectionManager {
         // Fast-path: dispatch directly while holding read lock to avoid conn.clone() Arc atomic refcounts
         {
             let guard = self.connections.read();
-            if let Some(conn) = guard.get(&peer) {
-                if conn.close_reason().is_none() {
-                    if let Err(e) = conn.send_datagram(bytes) {
-                        tracing::trace!(%peer, %e, "fast send datagram dropped by transport");
-                    }
-                    return;
+            if let Some(conn) = guard.get(&peer)
+                && conn.close_reason().is_none()
+            {
+                if let Err(e) = conn.send_datagram(bytes) {
+                    tracing::trace!(%peer, %e, "fast send datagram dropped by transport");
                 }
+                return;
             }
         }
 

@@ -22,6 +22,22 @@ mod tests {
     use bytes::Bytes;
     use iroh_p2p_core::Identity;
     use rune_protocol::{ControlMessage, DatagramPacket};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+
+    fn loopback_addr(net: &RuneNet) -> iroh::EndpointAddr {
+        let id = net.endpoint_id().to_iroh_pubkey().unwrap();
+        net.endpoint().bound_sockets().into_iter().fold(
+            iroh::EndpointAddr::new(id),
+            |addr, socket| {
+                let ip = match socket.ip() {
+                    IpAddr::V4(ip) if ip.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
+                    IpAddr::V6(ip) if ip.is_unspecified() => IpAddr::V6(Ipv6Addr::LOCALHOST),
+                    ip => ip,
+                };
+                addr.with_ip_addr(SocketAddr::new(ip, socket.port()))
+            },
+        )
+    }
 
     #[tokio::test]
     async fn test_p2p_datagram_and_control_exchange() {
@@ -31,9 +47,14 @@ mod tests {
         let net_alice = RuneNet::start(id_alice).await.unwrap();
         let net_bob = RuneNet::start(id_bob).await.unwrap();
 
-        // Introduce Alice and Bob to each other using their local EndpointAddr
-        net_alice.peer_book().update(net_bob.endpoint().addr());
-        net_bob.peer_book().update(net_alice.endpoint().addr());
+        // Introduce Alice and Bob to each other using direct local addresses (no external relay in local tests)
+        let alice_addr = loopback_addr(&net_alice);
+        let bob_addr = loopback_addr(&net_bob);
+        assert!(alice_addr.ip_addrs().next().is_some());
+        assert!(bob_addr.ip_addrs().next().is_some());
+
+        net_alice.peer_book().update(bob_addr);
+        net_bob.peer_book().update(alice_addr);
 
         // Test 1: Send control message (Ping/Pong)
         tokio::spawn({

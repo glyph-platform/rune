@@ -14,4 +14,4 @@ pub use error::{ProtocolError, Result};
 pub use messages::{
     ControlMessage, JoinRequest, JoinResponse, PeerAnnouncement, PeerInfo, PeerLeave,
 };
-pub use ticket::NetworkTicket;
+pub use ticket::{NetworkPayload, NetworkTicket};

@@ -5,7 +5,9 @@ use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 use crate::auth::AuthToken;
-use crate::ipc::{DEFAULT_IPC_TARGET, DaemonRequest, DaemonResponse, IpcRequest, is_named_pipe};
+#[cfg(windows)]
+use crate::ipc::is_named_pipe;
+use crate::ipc::{DEFAULT_IPC_TARGET, DaemonRequest, DaemonResponse, IpcRequest};
 use crate::state::DaemonState;
 
 pub struct DaemonServer {
